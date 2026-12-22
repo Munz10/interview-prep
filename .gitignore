@@ -1,0 +1,9 @@
+# Your progress, answers and stories
+data/
+
+# Your own questions about your jobs and projects
+content/private*.txt
+
+__pycache__/
+.idea/
+.vscode/

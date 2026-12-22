@@ -1,0 +1,125 @@
+@ net | Networking and HTTP | Fundamentals | - | all
+> Loading a page: DNS, TCP, TLS, HTTP request, response, render.
+> TCP is ordered and reliable. UDP starts faster and promises nothing.
+> HTTP is stateless, so a cookie or token carries the session.
+~ MDN: HTTP | https://developer.mozilla.org/en-US/docs/Web/HTTP
+? 1 | What happens when you type a URL and press Enter?
+* The browser finds the IP address with {DNS}, unless it is already {cached|cache}
+* It opens a {TCP} connection and sets up {TLS} encryption
+* It sends an HTTP {request}, which may pass a {CDN|load balancer|proxy} before the server
+* The browser {parses|parse} the HTML, loads CSS and scripts, and {renders|render|paints} the page
+? 1 | TCP or UDP: what is the difference?
+* TCP is {reliable} and keeps data in {order}, by resending what is lost
+* TCP needs a {handshake} first, and slows down when the network is {congested|congestion|busy}
+* UDP sends separate {packets|datagrams} with no {guarantee|guarantees}
+* UDP suits {video|voice|games|streaming}, DNS and {QUIC|HTTP/3}
+? 2 | What does TLS give you, and how does the handshake work?
+* It gives {encryption|confidentiality}, {integrity} and proof of the server's {identity}
+* The server sends a {certificate}, signed by a trusted {authority|CA}
+* Both sides work out a shared {session key|secret key|key} without sending it
+* The data itself then uses fast {symmetric} encryption
+? 2 | How do HTTP/1.1, HTTP/2 and HTTP/3 differ?
+* HTTP/1.1 handles one request {at a time} per connection, so browsers open {several|multiple|six}
+* HTTP/2 sends many streams over one connection ({multiplexing|multiplexed|multiplexes}) and {compresses|compression|compressed} headers
+* In HTTP/2, one lost packet {blocks|stalls|holds up} every stream, because TCP keeps the order
+* HTTP/3 fixes that with {QUIC}, which runs over {UDP}
+? 2 | How does HTTP caching work?
+* `Cache-Control: {max-age}` says how long a response stays {fresh}
+* With an {ETag}, the client asks if anything changed, and {304} means no
+* `no-cache` means {revalidate|check first|ask first}, and `{no-store}` means never keep it
+* Give static files {hashed|versioned|fingerprinted} names and keep them for a {long time|year}
+? 2 | What is CORS, and what does it protect?
+* By default a page can't {read|reading} responses from another {origin}
+* The server allows chosen origins with the {Access-Control-Allow-Origin|allow-origin|response} header
+* Some requests need an {OPTIONS|preflight} call first
+* It protects {users|user} in a browser, not your API: {curl|other clients|scripts} ignore it
+! A connection times out instead of being refused. What is the most likely cause?
++ A firewall is dropping the packets
+- No program is using that port
+- The server returned an error 500
+- The domain name does not exist
+: A closed port usually answers at once with "connection refused". Silence points to a firewall, a wrong address or a routing problem.
+
+@ os | Operating system basics | Fundamentals | - | all
+> A process has its own memory. Threads share the memory of their process.
+> The stack holds function calls and is freed as they return. The heap holds data that lives longer.
+> A blocked thread uses memory but no CPU.
+? 1 | Process or thread: what is the difference?
+* A process has its own {memory|address space}, and its threads {share} it
+* Threads are {cheaper|lighter|faster} to create and switch between
+* A crash in one process is {isolated|contained}, but one bad thread can stop the {whole|entire} process
+* Processes talk through {pipes|sockets|IPC}, and threads need {locks|synchronization|synchronisation}
+? 1 | What is virtual memory?
+* Each process gets its own {address space|addresses}, mapped to physical memory in {pages}
+* It keeps processes {isolated|separate|apart|protected}
+* Using a page that isn't loaded causes a {page fault}
+* Heavy {swapping|swap} to {disk} makes everything slow
+? 2 | What is a context switch, and why does it matter?
+* The {scheduler|kernel|operating system} saves the {state|registers} of one thread and loads another's
+* It takes time, and the CPU {caches|cache} are less useful afterwards
+* With too many {active|runnable|busy} threads, more time goes on switching than on {work}
+* So servers use a {thread pool|thread pools|pool}, an {event loop} or goroutines
+? 2 | What has to be true for a deadlock to happen, and how do you prevent one?
+* {Mutual exclusion}, and {hold and wait}
+* {No preemption|preemption}, and a {circular wait}
+* Always take locks in the same {order}
+* Or give up after a {timeout|tryLock}, and hold {fewer} locks at once
+? 2 | What happens when a process gets SIGTERM, and how is SIGKILL different?
+* SIGTERM {asks|requests} it to stop, and the program can {handle|catch} the signal
+* A server should refuse {new} requests, {finish|drain} the current ones, then exit
+* SIGKILL {can't be caught|cannot be caught|can't be handled|forces}, so there is no {cleanup|clean-up}
+* Kubernetes sends SIGTERM, waits {30 seconds|30|grace period} by default, then sends SIGKILL
+? 2 | What is a file descriptor, and what does the error "too many open files" tell you?
+* It is a {number|integer} for something open, such as a file, a {socket} or a pipe
+* Each process has a {limit|ulimit}
+* The usual cause is a {leak}: something is opened and never {closed}
+* Find it with `{lsof}`, and {raise|increase} the limit only if you really need more
+! What usually lives on the stack?
++ Function calls and local variables
+- Objects shared between threads
+- The machine code of the program
+- Files that were read from disk
+: Data that must outlive the call goes on the heap.
+
+@ ood | Object-oriented design | Fundamentals | - | java,fullstack
+> In a design interview: ask questions, find the main objects and rules, sketch the classes, walk through one use case, then talk about change.
+> Keep data and the rules about it in the same class.
+> SOLID and the design patterns have their own topics. Here you put them to use.
+? 1 | What are the four pillars of object-oriented programming?
+* Encapsulation: keep data {private|hidden|hide|protect} behind methods
+* Abstraction: show what something does and hide {how|the details|details|complexity|implementation}
+* Inheritance: a subclass can {reuse|extend} a parent class
+* Polymorphism: the {same call|same method|same interface|one interface|many forms} behaves differently for each type
+? 1 | What is the difference between overloading and overriding?
+* Overloading: same {name}, different {parameters|arguments}
+* Overriding: a {subclass|child} replaces a method of its {parent|superclass|base class}
+* Overloads are chosen at {compile time|compile-time}
+* Overrides are chosen at {runtime|run time}, by the {real|actual} type of the object
+? 2 | What do cohesion and coupling mean, and what do you aim for?
+* Cohesion is how well the parts of a class {belong|fit} together
+* Coupling is how much classes {depend|rely|know} on each other
+* You want {high} cohesion and {low|loose} coupling
+* Warning sign: one small change touches {many|several|lots of} classes
+? 2 | Design a parking lot.
+* {Ask|clarify} first about vehicle types, floors and {payment|pricing}
+* Main classes: {Floor|level}, {Spot|space}, Vehicle and {Ticket}
+* Put choosing a spot and working out the price behind an {interface|strategy}, because those rules change
+* Two cars must never get the same spot, so make the assignment {atomic|lock|transaction}
+* Walk through a car {arriving|entering|entry} and {leaving|exiting|exit}
+? 2 | Design an elevator system.
+* Main classes: the lift, a {request}, and a {controller|dispatcher|scheduler} that assigns them
+* Each lift has a {state}, such as {idle}, moving or doors open
+* Pick the lift by {distance|nearest|closest} and {direction}
+* Serve all stops one way, then {reverse|turn round|turn around}
+* Allow a different {algorithm|strategy} later, and handle a {full|overloaded|broken|emergency} lift
+? 2 | Why make a class immutable, and how do you do it in Java?
+* It is {thread-safe|thread safe}, and safe to {share} or use as a map key
+* Its fields are `{private}` and `{final}`, and it has no {setters|setter}
+* {Copy|copies|defensive} lists and other mutable values on the way in and out
+* A change returns a {new} object, and a `{record}` gives you most of this
+! One class loads data, formats it and emails it. Which principle does it break?
++ Single responsibility
+- Liskov substitution
+- Interface segregation
+- Dependency inversion
+: It has three reasons to change. Split it into three classes.

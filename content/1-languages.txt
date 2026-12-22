@@ -1,0 +1,696 @@
+@ java | Java core | Languages | 1 | java
+> `equals` and `hashCode` go together: equal objects must have equal hash codes, or hash collections lose them.
+> Pick collections by access pattern: ArrayList for index access, ArrayDeque for queues, HashMap for lookup, TreeMap for sorted keys, LinkedHashMap for insertion or access order.
+> Generics are erased at runtime. PECS: producer `extends`, consumer `super`.
+> Streams are lazy: nothing runs until a terminal operation. A stream can be consumed once.
+> Records (16) are final data carriers. Sealed types (17) limit who can extend a type.
+~ dev.java Learn | https://dev.java/learn/
+~ Baeldung: Java Collections | https://www.baeldung.com/java-collections
+? 1 | How does a HashMap work internally?
+* The key's {hashCode|hash code|hash} is spread and mapped to a {bucket} index in an array
+* Collisions in a bucket are chained in a {linked list|list}, which turns into a {red-black tree|tree} when it grows past 8 entries and the table has at least 64 buckets
+* `{equals}` finds the exact key inside the bucket
+* When size passes capacity × {load factor|0.75}, the table {resizes|resize|doubles} and entries are redistributed
+* Average lookup is {O(1)|constant}; worst case is {O(log n)|logarithmic} with trees
+? 1 | What is the contract between equals and hashCode, and what breaks if you ignore it?
+* If two objects are {equal}, they must return the {same hash|same hashcode|same hash code}
+* Unequal objects may {share|collide|same} a hash; that is only a performance cost
+* Overriding only `equals` means a HashMap or HashSet can {fail to find|not find|lose|miss} an equal key, because it looks in the wrong bucket
+* Keys should be {immutable}: changing a field used in the hash strands the entry
+? 1 | Abstract class or interface: how do you choose?
+* An interface describes a {capability|contract}; a class can implement {many|multiple}
+* An abstract class shares {state|fields} and partial {implementation}, but you can extend only {one}
+* Interfaces can have {default} methods since Java 8, but no instance fields
+* Default to interfaces, and prefer {composition} over a deep hierarchy
+? 2 | Explain checked and unchecked exceptions. Which do you use in a Spring service?
+* Checked exceptions extend `Exception` and the {compiler} forces you to handle or declare them
+* Unchecked ones extend {RuntimeException} and usually signal bugs or unrecoverable failures
+* Spring code mostly throws {unchecked|runtime} exceptions and maps them centrally with {ControllerAdvice|global exception handler}
+* By default `@Transactional` {rolls back|rollback} on unchecked exceptions but not on checked ones
+? 2 | What do streams give you over loops, and when would you avoid them?
+* They express {filter}, {map} and collect steps declaratively
+* They are {lazy}, and short-circuit operations can stop early
+* Avoid them when you need {checked exceptions|exceptions}, complex {state|mutable state|side effects}, or easier {debugging}
+* {Parallel} streams share the common ForkJoinPool, so they hurt blocking or small work
+? 3 | How does garbage collection work, and how would you investigate a memory leak in a Java service?
+* Objects unreachable from {GC roots|roots} are collected; most die in the {young generation|young}
+* {G1} is the default collector; ZGC targets very low pauses
+* A leak is objects still {reachable|referenced}: static collections, caches without eviction, listeners, {ThreadLocal}
+* Watch heap after GC, take a {heap dump}, and find the {dominator|retained} path in Eclipse MAT or VisualVM
+! Which collection keeps insertion order and gives constant-time lookup by key?
++ LinkedHashMap
+- TreeMap
+- ConcurrentHashMap
+- PriorityQueue
+: LinkedHashMap adds a linked list through the entries of a HashMap. It can also evict the oldest key, which makes a simple cache.
+! What does `List<? extends Number>` let you do safely?
++ Read elements as Number
+- Add any Number to the list
+- Add Integer values only
+- Read elements as Integer
+: The exact type is unknown, so writing is refused, but every element is at least a Number.
+! A stream pipeline has `filter` and `map` but no terminal operation. What happens?
++ Nothing is executed
+- It runs once and discards the result
+- It throws IllegalStateException
+- It runs in the common pool
+: Intermediate operations are lazy.
+
+@ jconc | Java concurrency | Languages | 1 | java
+> `volatile` gives visibility and ordering, not atomicity of compound actions. `count++` on a volatile is still a race.
+> ReentrantLock adds tryLock, timed and interruptible locking, fairness and several Conditions. Always unlock in `finally`.
+> Deadlock needs four conditions: mutual exclusion, hold and wait, no preemption, circular wait. Break one, usually by ordering locks.
+> Always call `await()` in a while loop: wake-ups can be spurious, and the condition may have changed again.
+~ Baeldung: Java Concurrency | https://www.baeldung.com/java-concurrency
+? 1 | What is the difference between synchronized and ReentrantLock?
+* Both give {mutual exclusion} and are {reentrant}
+* `synchronized` releases {automatically}; a ReentrantLock must be unlocked in {finally}
+* ReentrantLock adds {tryLock|timeout}, {interruptible} waits, optional {fairness} and multiple {conditions|condition}
+* Use synchronized for {simple} blocks and ReentrantLock when you need those extras
+? 2 | What does volatile guarantee, and what doesn't it?
+* A write is {visible|visibility} to every thread that reads it afterwards
+* It creates a {happens-before|ordering} relation, so reads and writes around it aren't reordered past it
+* It doesn't make read-modify-write {atomic|atomicity}, such as `count++`
+* Use {AtomicInteger|atomic} or a {lock} for that
+? 2 | How would you size a thread pool, and what goes wrong with Executors.newFixedThreadPool?
+* CPU-bound work: about one thread per {core|cpu}
+* I/O-bound work: more, roughly cores × (1 + {wait} time / compute time), then {measure|load test}
+* `newFixedThreadPool` uses an {unbounded} queue, so overload grows memory until it fails
+* Build a ThreadPoolExecutor with a {bounded} queue and a {rejection} policy
+? 2 | Why must Condition.await() be called in a loop?
+* {Spurious} wake-ups are allowed
+* Another thread may take the resource {first|before} the woken thread gets the lock back
+* So re-check the {predicate|condition} in a `{while}` loop, not an `if`
+? 3 | What are virtual threads, and when do they help?
+* They are cheap threads scheduled by the {JVM} on a few {carrier|platform} threads, final since Java {21}
+* A {blocking} call unmounts the virtual thread, so the carrier stays free
+* They help {I/O|io-bound} heavy request-per-thread services, not {CPU}-bound work
+* Don't {pool} them; limit scarce resources with a {semaphore}
+! Which tool lets N threads wait until all of them reach the same point, repeatedly?
++ CyclicBarrier
+- CountDownLatch
+- Semaphore
+- Exchanger
+: A CountDownLatch is one-shot. A CyclicBarrier resets after each trip.
+! Two threads call `map.get(k)` then `map.put(k, v+1)` on a ConcurrentHashMap. Is the count safe?
++ No, the two calls together are not atomic
+- Yes, every ConcurrentHashMap call is atomic
+- Yes, provided the map has a single segment
+- No, ConcurrentHashMap is not thread-safe
+: Each call is atomic, but the pair isn't. Use `merge` or `compute`.
+
+@ spring | Spring Boot | Languages | 1 | java
+> The IoC container creates beans and injects dependencies. Prefer constructor injection: final fields, no hidden dependencies, easy tests.
+> Auto-configuration applies `@Conditional` classes based on the classpath, properties and existing beans.
+> `@Transactional` and `@Cacheable` work through proxies, so a call from inside the same class bypasses them.
+> Lazy associations plus a loop gives N+1 queries. Fix with fetch joins, entity graphs, batch size or DTO projections.
+> Spring Boot 2.7 is past open-source support. Boot 3 needs Java 17 and moves `javax.*` to `jakarta.*`.
+~ Spring Boot reference | https://docs.spring.io/spring-boot/
+~ Baeldung: Transactions | https://www.baeldung.com/transaction-configuration-with-jpa-and-spring
+? 1 | What is dependency injection, and why constructor injection?
+* Objects receive their dependencies from the {container|outside} instead of creating them
+* It decouples code from {implementations|concrete} and makes {testing|tests|mocking} easy
+* Constructor injection allows {final|immutable} fields and makes {required|mandatory} dependencies obvious
+* It also fails at {startup} on circular dependencies
+? 1 | How does Spring Boot auto-configuration work?
+* `@SpringBootApplication` turns on `@{EnableAutoConfiguration}`
+* Auto-configuration classes carry {conditions|conditional} on the {classpath}, properties or missing beans
+* Your own bean {overrides|wins|backs off} the default through `@ConditionalOnMissingBean`
+* Inspect it with the {conditions report|debug|actuator} output
+? 2 | A @Transactional method is called from another method in the same class and no transaction starts. Why?
+* Spring applies transactions through a {proxy}
+* A {self-invocation|internal call|this} doesn't go through it, so the annotation is ignored
+* Fix it by moving the method to {another bean|another class|separate bean} or using {TransactionTemplate}
+* Private methods have the {same} problem
+? 2 | What is the N+1 query problem and how do you find and fix it?
+* One query loads the parents, then {one query per|each} parent loads its children
+* It comes from {lazy} associations read in a loop
+* Find it with SQL {logging|statistics} or a query count in tests
+* Fix with {join fetch|fetch join}, an {entity graph}, {batch} fetching or a DTO {projection}
+? 2 | How do you handle errors consistently in a REST API built with Spring?
+* Throw specific {exceptions} from the service layer
+* Map them in one `@{RestControllerAdvice|ControllerAdvice}` class
+* Return a consistent body such as {ProblemDetail|problem details|error shape} with the right {status}
+* Never leak {stack traces|internals}; log them with a {correlation|request id|trace} id
+? 2 | How do you test a Spring Boot service at each level?
+* Plain {JUnit} and {Mockito} for logic, with no Spring context
+* `@{WebMvcTest}` or `@{DataJpaTest}` slices for one layer
+* `@{SpringBootTest}` for the wired application
+* {Testcontainers} for a real broker or database
+? 3 | How does Spring Security authenticate a request with a JWT?
+* Requests pass through a {filter chain|filter} before the controller
+* A filter reads the {bearer} token and checks its {signature}, expiry, issuer and audience
+* It puts an Authentication in the {SecurityContext|security context}
+* {Authorization|authorisation} rules then run on the URL or method; the API stays {stateless}
+! Default scope of a Spring bean?
++ Singleton, one per container
+- Prototype, one per injection
+- Request, one per HTTP request
+- Application, one per JVM
+: So singleton beans must be thread-safe: keep no per-request state in fields.
+! Which propagation starts an independent transaction and suspends the current one?
++ REQUIRES_NEW
+- REQUIRED
+- NESTED
+- SUPPORTS
+: It needs a second connection, so nested use can exhaust the pool.
+
+@ go | Go core | Languages | 3 | go
+> A slice is a pointer, a length and a capacity. `append` may reallocate, so two slices can stop or keep sharing memory in surprising ways.
+> Interfaces are satisfied implicitly. Accept interfaces, return structs, and define the interface where it's used.
+> An interface holding a nil pointer isn't equal to nil.
+> Wrap errors with `%w`; check with `errors.Is` for values and `errors.As` for types.
+> `defer` runs last in, first out, and evaluates its arguments immediately.
+~ Effective Go | https://go.dev/doc/effective_go
+~ Go blog: Working with errors | https://go.dev/blog/go1.13-errors
+? 1 | What is the difference between an array and a slice?
+* An array has a {fixed} size that is part of its {type}, and is copied by {value}
+* A slice is a small header: {pointer}, {length|len}, {capacity|cap}
+* `append` writes in place while there is {capacity|cap}, otherwise it {allocates|reallocates|copies} a new array
+* So sub-slices can {share|overwrite} data; limit capacity or copy to be safe
+? 1 | How does error handling work in Go, and what makes an error useful?
+* Errors are ordinary {values} returned last, and checked {explicitly|if err}
+* Add context by {wrapping|wrap} with `fmt.Errorf` and {%w}
+* `{errors.Is}` matches a value and `{errors.As}` extracts a type through the chain
+* Handle an error {once}: log it or return it, not both
+? 2 | How do interfaces work in Go, and why keep them small?
+* A type satisfies an interface {implicitly} by having its methods
+* Small interfaces are easy to {implement}, {fake|mock} and compose, like {io.Reader|reader}
+* Define them on the {consumer|caller} side
+* An interface value is a (type, value) pair, so one holding a {nil pointer|typed nil} is {not nil|!= nil}
+? 2 | Value receiver or pointer receiver?
+* Pointer receivers can {modify|mutate} the value and avoid {copying|copy} large structs
+* Types holding a {mutex} must not be copied, so they use pointers
+* Be {consistent}: don't mix both on one type
+* Only the pointer type's {method set} includes pointer-receiver methods, which matters for {interfaces|interface}
+? 2 | How do you structure and test a Go service?
+* `cmd/` for the entry points and `{internal}/` for packages others can't import
+* {Table-driven|table driven} tests with `t.{Run}` subtests
+* {httptest} for handlers, and fakes behind small {interfaces}
+* Run with `{-race}`; inject the {clock} for time-dependent code
+? 3 | How would you find out why a Go service is using too much memory or CPU?
+* Expose or capture {pprof} profiles: {cpu}, {heap}, goroutine
+* Look at {flame graphs|flame graph|top} for hot functions and allocation sites
+* A growing goroutine count means a {goroutine leak|leak}
+* Prove the fix with {benchmarks|benchmark} and `-benchmem`; {escape analysis|gcflags} shows what goes to the heap
+! `var m map[string]int; m["a"] = 1` does what?
++ Panics, because the map is nil
+- Creates the map and stores 1
+- Fails to compile
+- Silently ignores the write
+: Reading a nil map is fine, writing panics. Create it with `make`.
+! When are the arguments of a deferred call evaluated?
++ When the defer statement runs
+- When the function returns
+- When the deferred call starts
+- At compile time
+: Wrap it in a closure if you need the values at return time.
+! What does `errors.Is(err, target)` do that `err == target` doesn't?
++ Follows the chain of wrapped errors
+- Compares the error messages as text
+- Converts err to the type of target
+- Recovers from a panic first
+: `errors.As` is the one that extracts a type.
+
+@ goconc | Go concurrency | Languages | 3 | go
+> Unbuffered channels synchronise sender and receiver. Buffered ones decouple them until the buffer is full.
+> Only the sender closes a channel. Sending on a closed channel panics; receiving returns the zero value and `ok == false`.
+> Every goroutine needs a known way to stop. Pass `context.Context` first and cancel it.
+> Use channels to hand over ownership and a mutex to guard shared state.
+~ Go blog: Pipelines | https://go.dev/blog/pipelines
+~ Go blog: Context | https://go.dev/blog/context
+? 1 | How are goroutines different from OS threads?
+* They start with a {small|2 KB|few KB} stack that {grows}
+* The Go {scheduler|runtime} multiplexes many goroutines on a few {OS threads|threads}
+* Blocking network I/O parks the {goroutine}, not the thread
+* GOMAXPROCS limits how many run in {parallel}
+? 2 | What causes a goroutine leak, and how do you prevent it?
+* A goroutine {blocked|blocks} forever on a channel {send} or receive that nobody completes
+* Give each one an exit: `{select}` on `{ctx.Done|context}`
+* Use a {buffered} channel when the receiver may give up
+* Detect it with {pprof}, a goroutine count metric or {goleak} in tests
+? 2 | When do you use a channel and when a mutex?
+* Channels {transfer|pass|hand over} data or ownership, and signal events
+* A mutex {protects|guards} shared state such as a map or a cache
+* A circuit breaker suits a {mutex}, because it guards a small state machine
+* `{RWMutex}` only helps when reads are frequent and long enough
+? 2 | Write or describe a worker pool in Go.
+* Start N {goroutines|workers} that `{range}` over a jobs channel
+* The producer sends the jobs, then {closes|close} the channel
+* A `{WaitGroup}` tracks the workers; close the {results} channel after `Wait`
+* Workers and producer also watch {context|ctx} so they can be {cancelled|stop}
+? 3 | What does context carry, and what are the rules for using it?
+* {Cancellation|cancel}, {deadlines|deadline|timeouts} and request-scoped {values}
+* Pass it as the {first} parameter; don't store it in a {struct}
+* Always call the {cancel} function, usually with defer
+* Use `{WithoutCancel}` for work that must outlive the request, such as recording usage
+! What happens on a receive from a closed, empty channel?
++ It returns the zero value at once
+- It blocks until a new send
+- It panics at runtime
+- It returns the last value sent
+: The second result, `ok`, is false.
+! What does `go test -race` detect?
++ Unsynchronised access that happens during the run
+- Every possible race in the source code
+- Deadlocks between mutexes and channels
+- Goroutines that never finish
+: It only sees code that executes, so good concurrency tests matter.
+
+@ python | Python | Languages | 2 | ai
+> Names are references. Mutable default arguments are created once and shared between calls.
+> The GIL lets one thread run Python bytecode at a time: threads for I/O, processes for CPU, asyncio for many concurrent waits.
+> Generators produce values lazily. Context managers guarantee clean-up. Decorators wrap functions; use `functools.wraps`.
+> FastAPI validates input through Pydantic models and injects dependencies with `Depends`.
+~ Python tutorial | https://docs.python.org/3/tutorial/
+~ FastAPI tutorial | https://fastapi.tiangolo.com/tutorial/
+? 1 | Explain generators, and give a case where they beat a list.
+* A function with `{yield}` returns an iterator and {pauses|suspends} between values
+* Values are computed {lazily|lazy|on demand}, so memory stays {constant|low}
+* Good for {large files|large|streams|streaming}, pipelines and infinite sequences
+* They can be consumed only {once}
+? 2 | What is the GIL, and how does it change your design?
+* A lock that lets only {one thread} execute Python {bytecode} at a time in standard CPython
+* Threads still help {I/O|io}, since the GIL is {released} while waiting
+* CPU work needs {multiprocessing|processes} or native code such as {NumPy}
+* A {free-threaded|no-gil} build exists from 3.13 on, but it isn't the default
+? 2 | How does asyncio work, and what breaks it?
+* One thread runs an {event loop} that switches tasks at `{await}`
+* `asyncio.{gather}` or a {TaskGroup} runs waits concurrently
+* A {blocking} call such as `requests` or `time.sleep` stalls {every|all} task
+* Use async libraries, or move blocking work with `{to_thread}` or an executor
+? 2 | Write a decorator that retries a function. What should you watch for?
+* A function that takes the settings and returns a {wrapper|decorator} around the original
+* Use `{functools.wraps|wraps}` to keep the name and docstring
+* Catch only {specific|retryable} exceptions, and {re-raise|raise} after the last attempt
+* Use {exponential} backoff with {jitter}, and only for {idempotent} operations
+? 2 | How does FastAPI use type hints, and what does Depends do?
+* Type hints and {Pydantic} models drive {validation}, parsing and the {OpenAPI|docs} schema
+* `Depends` is {dependency injection}: sessions, auth, settings
+* Dependencies with `yield` run {cleanup|clean-up|teardown} after the request
+* Tests replace them with {dependency_overrides|overrides}
+! What does `def f(x, items=[])` do across calls?
++ Shares one list between all calls
+- Creates a new list on every call
+- Raises a SyntaxError on definition
+- Copies the list when it is modified
+: Use `None` as the default and create the list inside.
+! Which speeds up a CPU-bound pure Python loop in standard CPython?
++ multiprocessing
+- threading
+- asyncio
+- contextlib
+: Threads take turns under the GIL.
+
+@ js | JavaScript | Languages | 4 | fullstack
+> Microtasks (promises) all run before the next task (timers, events).
+> `this` depends on how a function is called. Arrow functions take it from the surrounding scope.
+> A closure keeps access to its outer variables after the outer function returns.
+> `==` coerces, `===` doesn't. `??` falls back only on null or undefined, `||` on any falsy value.
+~ javascript.info | https://javascript.info/
+? 1 | What is a closure? Where have you relied on one?
+* A function plus the {scope|variables|environment} where it was {created|defined}
+* It keeps those variables alive after the outer function has {returned|finished}
+* Uses: {private} state, {debounce}, factories, React {hooks|event handlers}
+* Risk: a {stale} closure in an effect or callback that sees old values
+? 2 | Explain the event loop. In what order do setTimeout, a promise callback and synchronous code run?
+* The call {stack} runs {synchronous|sync} code to completion first
+* Then all {microtasks|microtask}: promise callbacks and `queueMicrotask`
+* Then one {task|macrotask}, such as a {timer|setTimeout}, then microtasks again
+* So: sync, {promise}, timeout. A long sync task {blocks} everything
+? 2 | How does `this` get its value?
+* By how the function is {called|invoked}: method call gives the {object}
+* A plain call gives {undefined} in strict mode, or the global object
+* `{call}`, `apply` and `{bind}` set it explicitly; `new` gives the new instance
+* {Arrow} functions take it from the {enclosing|surrounding|lexical} scope
+? 2 | How do Promise.all, allSettled, race and any differ?
+* `all` resolves when {every|all} one does and rejects on the {first} failure
+* `{allSettled}` waits for every result and never rejects
+* `race` settles with the first to {settle|finish}, success or failure
+* `any` gives the first {success|fulfilled} and rejects only if all fail
+! What does `[1, 2, 3].map(parseInt)` return?
++ [1, NaN, NaN]
+- [1, 2, 3]
+- [NaN, NaN, NaN]
+- [1, 2, NaN]
+: map passes the index as the second argument, which parseInt takes as the radix.
+! `0 || 5` and `0 ?? 5` give:
++ 5 and 0
+- 0 and 5
+- 5 and 5
+- 0 and 0
+: `??` keeps 0, because 0 is not null or undefined.
+
+@ ts | TypeScript | Languages | 4 | fullstack
+> Types are structural and erased at build time. Validate external data at runtime.
+> Prefer `unknown` to `any`: you must narrow it before use.
+> Discriminated unions model states so the compiler can check that every case is handled.
+~ TypeScript Handbook | https://www.typescriptlang.org/docs/handbook/intro.html
+? 1 | What is the difference between any and unknown?
+* `any` turns {type checking|checking} off and spreads
+* `unknown` accepts everything but must be {narrowed|narrow} before use
+* Use unknown for {external|parsed|json} data, such as the result of {JSON.parse|an API|model output}
+? 2 | What are discriminated unions and why are they useful?
+* A union whose members share a {literal} field such as `status`
+* Checking that field {narrows} to one member
+* They make {impossible|invalid} states unrepresentable
+* Assigning to `{never}` in the default case gives {exhaustive|exhaustiveness} checking
+? 2 | TypeScript compiles. Why can the app still fail on a wrong type at runtime?
+* Types are {erased|removed} at compile time
+* API responses, user input and {any|casts|assertions} aren't checked
+* Validate at the {boundary|edges} with {Zod|schema|type guard|type guards}
+* Infer the static type from the {schema} so the two can't drift
+! `Pick<User, "id" | "name">` produces:
++ A type with only id and name
+- A type without id and name
+- A User with optional id and name
+- A union of the id and name types
+: `Omit` does the opposite, `Partial` makes fields optional.
+! TypeScript decides if two object types are compatible by:
++ Their structure
+- Their declared names
+- Their class hierarchy
+- Their module path
+: This is structural, or "duck", typing. Java is nominal.
+? 1 | Interface or type alias: when do you use each?
+* Both can describe the shape of an {object}, and a class can {implement} either
+* Two interfaces with the same name {merge|merged|are combined}
+* Only a type alias can name a {union}, a {tuple} or a mapped type
+* Pick one style for objects and be {consistent}
+? 2 | What are generics, and when do you add a constraint?
+* They let one function or type work with {many|different} types and still {keep|preserve|remember} the exact one
+* Using `any` instead would {lose|losing|drop} that information
+* A constraint with `{extends}` limits what is allowed, such as objects that have an {id|property|field}
+* Skip generics when the type parameter would appear only {once}
+? 2 | How does narrowing work? Name the main ways to do it.
+* TypeScript follows your {checks|control flow} and uses a more {specific|precise} type in each branch
+* `{typeof}`, `{instanceof}` and `in`
+* Comparing a {literal|discriminant|status} field, or ruling out {null|undefined}
+* Your own {type guard|type predicate}, a function whose return type is `value is User`
+? 2 | What does strict mode catch, and how would you turn it on in an old project?
+* Values that may be {null|undefined} and are used without a {check}
+* Parameters that are {implicitly|implicit} `any`
+* Turn on one {flag|option|setting} at a time, or go {file by file|folder by folder|gradually}
+* Fix the real type instead of hiding the error with {casts|cast|assertions|any}
+! What does `data as User` do when the program runs?
++ Nothing, it only informs the compiler
+- It checks that all the fields exist
+- It converts the value into a User
+- It throws an error on a wrong shape
+: A type assertion is erased. Use a schema or a type guard to check real data.
+
+@ node | Node.js | Languages | 4 | fullstack
+> One thread runs your JavaScript. libuv handles I/O, with a small thread pool for file system, DNS lookup and crypto.
+> Streams handle data in chunks and apply backpressure. Prefer `pipeline` to `pipe`, since it forwards errors.
+> Express error middleware has four arguments. Express 4 doesn't catch rejected async handlers; Express 5 does.
+~ Node.js Learn | https://nodejs.org/en/learn
+? 1 | Node is single-threaded. How does it serve many requests at once?
+* JavaScript runs on one thread with an {event loop}
+* I/O is {non-blocking|asynchronous|async} and handled by the OS or {libuv}
+* A CPU-heavy task {blocks} everyone, so move it to a {worker} thread or a queue
+* Scale out with {cluster|multiple processes|replicas|containers}
+? 2 | What is backpressure and how do Node streams handle it?
+* The producer is {faster} than the consumer, so data piles up in {memory}
+* `write()` returns {false}, and you wait for the `{drain}` event
+* `{pipeline|pipe}` does this for you; pipeline also handles {errors} and cleanup
+? 2 | How would you make an Express service production-ready?
+* {Validate|validation} input and limit the body size
+* Central {error} handling, structured {logging|logs} and request ids
+* {Timeouts}, {rate limiting|rate limits}, security headers
+* {Health} checks and {graceful shutdown} on SIGTERM
+! Which runs first after the current operation completes in Node?
++ process.nextTick callbacks
+- setImmediate callbacks
+- setTimeout callbacks of 0 ms
+- I/O callbacks already queued
+: nextTick callbacks run before promise microtasks and before the loop moves on.
+? 1 | What is the difference between CommonJS and ES modules?
+* CommonJS uses {require} and `module.exports`; ES modules use {import} and `export`
+* CommonJS loads {synchronously|synchronous}; ES modules load {asynchronously|asynchronous|async} and allow top-level await
+* Static imports let bundlers remove {unused|dead} code, called {tree shaking|tree-shaking}
+* Node decides by the file {extension|.mjs|.cjs}, or by `type` in {package.json}
+? 2 | How do you handle errors in asynchronous Node code?
+* Put {try/catch|try catch|catch} around {await|awaited}
+* A rejected promise that nobody handles {crashes|ends|stops} the {process} by default
+* Streams and event emitters need an {error listener|error handler|error event}
+* After an {uncaught|unexpected} exception, log it and {restart|exit}, since the state may be broken
+? 2 | When do you use worker threads, child processes or cluster?
+* Worker threads: {CPU} heavy JavaScript in the {same process|shared memory}
+* Child processes: run another {program|command}, with {separate|own} memory
+* Cluster: several copies of a server on one {port}, about one per {core}
+* On {Kubernetes|containers}, more {replicas|pods} often replace cluster
+? 2 | A Node service's memory keeps growing. How do you find the leak?
+* Watch {heap} use over time, under steady {load|traffic}
+* Take two heap {snapshots|snapshot} and {compare} them in Chrome DevTools
+* Usual causes: {unbounded|no limit|never evicted} caches, {listeners|listener} never removed, forgotten timers
+* After the fix, confirm that memory {levels off|stays flat|stable}
+? 2 | What do package-lock.json and npm ci give you?
+* The lock file records the {exact} version of every package, {indirect|transitive|nested} ones included
+* `npm ci` installs exactly those, and {fails|errors} if package.json {disagrees|doesn't match|differs}
+* So every build is {repeatable|reproducible|identical}
+* {Commit} the lock file, and check for known problems with `npm {audit}`
+! A handler calls `fs.readFileSync` on every request. What is the main problem?
++ It blocks all other requests while it reads
+- It can only read files that are very small
+- It returns before the file has been read
+- It leaves the file open after each request
+: The one JavaScript thread waits for the disk. Use the promise version, or read the file once at startup.
+
+@ react | React and Next.js | Languages | 4 | fullstack
+> State changes trigger a render; React compares trees and updates the DOM. Keys give list items identity.
+> Effects synchronise with something outside React. Derived values don't need one.
+> Server state (TanStack Query) and client state (Zustand, useState) are different problems.
+> In the App Router, components are Server Components by default. `"use client"` marks the boundary.
+~ react.dev Learn | https://react.dev/learn
+~ TanStack Query docs | https://tanstack.com/query/latest/docs/framework/react/overview
+? 1 | When does a React component re-render, and how do you stop needless renders?
+* When its {state} changes, its {parent} renders, or a {context} it reads changes
+* First move state {down|closer}, or pass {children}
+* `{React.memo|memo}` skips a render when props are shallowly equal, so callbacks and objects need {useCallback} or {useMemo}
+* {Measure|profile|profiler} first: memoising everything has a cost too
+? 1 | Why do lists need keys, and what is wrong with the array index?
+* Keys tell React which item is which between {renders|updates}
+* With the index, {reordering|inserting|deleting} shifts identity
+* Then {state|input} sticks to the {wrong} row
+* Use a stable, unique {id} from the data
+? 2 | What belongs in useEffect, and what doesn't?
+* Syncing with {external} systems: subscriptions, timers, the document title
+* Return a {cleanup|clean-up} function, and list every {dependency|dependencies}
+* {Derived} data is computed during render, and user actions go in {event handlers|handlers}
+* Data fetching needs cancelling or a library, or {race conditions|races|race} appear
+? 2 | Why would an app use both Zustand and TanStack Query?
+* TanStack Query owns {server state|server}: caching, {refetching|refetch}, loading and error states
+* Zustand owns {UI state|client state|ui}, such as the open modal or selected email
+* Copying server data into a store makes it {stale} and hard to {invalidate|sync}
+* {Optimistic} updates go through a mutation with {rollback}
+? 2 | Server Components or Client Components: how do you decide in Next.js?
+* Server Components fetch data near the {source|server} and ship no {JavaScript|js}
+* Client Components are needed for {state}, {effects}, event handlers and browser APIs
+* Keep `"use client"` at the {leaves|lowest|small} parts of the tree
+* Props crossing the boundary must be {serializable|serialisable}; never pass {secrets}
+? 3 | What do useTransition and useDeferredValue do?
+* They mark updates as {non-urgent|low priority}, so typing stays {responsive}
+* `useTransition` wraps the {state update|setter} and gives {isPending|pending}
+* `useDeferredValue` {lags|defers} a value you don't control the setter of
+* They don't make work {faster}; they let React {interrupt} it
+! Which is true of an error boundary?
++ It catches errors thrown while rendering its children
+- It catches errors thrown in event handlers
+- It catches rejected promises in async code
+- It catches errors thrown in itself
+: Event handler and async errors need try/catch.
+! What does useLayoutEffect do that useEffect doesn't?
++ Runs before the browser paints
+- Runs on the server as well
+- Runs only after the first render
+- Runs without a dependency list
+: Use it to measure or scroll without a visible flicker.
+
+@ dsa | Data structures and algorithms | Languages | - | all
+> Say the brute force first with its cost, then improve it. Name the time and space complexity before you're asked.
+> Common triggers: sorted input suggests two pointers or binary search; "longest substring" a sliding window; "shortest path" BFS; "top K" a heap; counting pairs a hash map.
+> Practise these in the Code tab.
+~ NeetCode roadmap | https://neetcode.io/roadmap
+? 1 | How do you approach a coding problem in an interview?
+* {Clarify|questions} the input, limits and edge cases, and restate the problem
+* Work a small {example} by hand
+* Give the {brute force} and its {complexity}, then optimise
+* {Talk|explain|think aloud} while coding, then {test|dry run} with edge cases
+? 1 | When would you use a heap, and what does it cost?
+* When you repeatedly need the {smallest|largest|min|max}: top K, scheduling, merging sorted lists
+* Push and pop are {O(log n)|log n}, peek is {O(1)|constant}
+* Top K keeps a heap of size {K}, for {O(n log k)|n log k}
+* In Java it is {PriorityQueue}, in Python {heapq}
+? 2 | BFS or DFS: how do you choose?
+* BFS uses a {queue} and finds the {shortest} path in an unweighted graph
+* DFS uses a {stack|recursion} and suits {cycle} detection, topological order and exploring all paths
+* Both take {O(V + E)|v+e|v + e} and need a {visited} set
+* Weighted graphs need {Dijkstra}
+! Average time to find a value in a balanced binary search tree of n nodes?
++ O(log n)
+- O(1)
+- O(n)
+- O(n log n)
+: It degrades to O(n) if the tree isn't balanced.
+! Which technique fits "longest substring without repeating characters"?
++ Sliding window
+- Binary search
+- Topological sort
+- Union-find
+: Grow the right edge, and move the left edge when a repeat appears: O(n).
+? 1 | Array or linked list: what are the trade-offs?
+* Array: reading by {index|position} is {O(1)|constant}
+* Array: inserting in the middle {shifts|moves} the rest, {O(n)|linear}
+* Linked list: inserting is {O(1)|constant} once you hold the {node}, but finding it is slow
+* Arrays are often faster in practice, because elements sit {together|next to each other|contiguous} in memory and suit the {cache}
+? 1 | How does binary search work, and where do bugs hide?
+* The data must be {sorted}, and each step {halves|half} the range
+* It takes {O(log n)|log n|logarithmic} time
+* Decide if the end is {inclusive|exclusive|included}, and write the loop {condition} to match
+* Move {past|beyond} the middle each time, or it may loop {forever|endlessly|infinitely}
+? 2 | How do you recognise a dynamic programming problem, and how do you solve it?
+* The same {subproblems|subproblem|sub-problems} come up {again|repeatedly|overlap|overlapping}
+* Define the {state}, the {recurrence|transition} and the {base case}
+* Top-down is recursion with {memoization|memoisation|memo|a cache}; bottom-up fills a {table|array}
+* Save {memory|space} if you only need the {last|previous} row
+? 2 | When do two pointers work, and when does a sliding window?
+* Two pointers suit {sorted} input, moving in from both {ends|sides}
+* A window suits a {contiguous|substring|subarray} range that {grows|expands} and shrinks
+* Both can turn {O(n²)|n^2|quadratic} into {O(n)|linear}
+* A window on sums needs {non-negative|positive} numbers; otherwise use {prefix sums|prefix sum}
+? 2 | Explain the tree traversals and what each is good for.
+* {Inorder|in-order}: left, node, right; gives a search tree in {sorted} order
+* {Preorder|pre-order}: node first; good for {copying|copy|serializing|serialising}
+* {Postorder|post-order}: children first; good for {deleting|delete|sizes|height}
+* {Level order|level-order|BFS}: one level at a time, using a {queue}
+? 2 | How do you detect a cycle in a linked list without extra memory?
+* Use a {slow} pointer and a {fast} one that moves two steps
+* If they {meet}, there is a cycle; if one reaches the {end|null}, there isn't
+* It takes {O(n)|linear} time and {O(1)|constant} space
+* A {set|hash set|hash table} of visited nodes is simpler, but uses more memory
+! Which structure keeps the median of a growing stream of numbers cheaply?
++ Two heaps
+- One hash map
+- Two stacks
+- One queue
+: A max-heap holds the lower half and a min-heap the upper half. Adding is O(log n), and reading the median is O(1).
+
+@ html | HTML and CSS | Languages | - | fullstack
+> Use the element that means what you need: `button` for actions, `a` for links, `label` for form fields.
+> Flexbox lays things out in one direction. Grid lays out rows and columns together.
+> Specificity, strongest first: inline style, ID, class, element. `!important` beats them, so avoid it.
+~ MDN: CSS layout | https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout
+? 1 | What is semantic HTML, and why does it matter?
+* Elements that describe their {meaning|purpose}, such as {nav|main|article|header}, instead of `div` everywhere
+* {Screen readers|screen reader|assistive} can announce them and jump between them
+* Some behaviour is {built in|built-in|free}, such as {keyboard} support on a button
+* It helps {search engines|seo} and makes the code easier to {read|maintain}
+? 1 | Explain the CSS box model.
+* From the inside out: {content}, {padding}, {border}, {margin}
+* By default `width` {excludes|leaves out|doesn't include} padding and border, so the box ends up {wider|bigger|larger}
+* `box-sizing: {border-box}` makes width cover them
+* Vertical margins between blocks can {collapse}
+? 2 | Flexbox or grid: how do you choose?
+* Flexbox: one {direction|dimension|axis}, such as a {toolbar|menu|navbar}
+* Grid: {rows} and {columns} together, such as a page layout
+* Flexbox starts from the {content|items}, grid from the {container|template|tracks}
+* They {combine|nest|work together}: a grid page with flexbox inside its cells
+? 2 | How does the browser decide which CSS rule wins?
+* First {!important|importance}, origin and {layers|layer}
+* Then {specificity}: an {ID} beats a class, and a class beats an element
+* On a tie, the {last|later} rule wins
+* Some properties, such as colour and font, are {inherited|inherit} from the parent
+? 2 | How do you build a responsive layout?
+* Start with {mobile|small screens} and add {media queries|media query|breakpoints} as space grows
+* Use {relative|flexible|fluid} units such as {rem}, % and `fr`
+* Let a grid wrap by itself with {auto-fit|auto-fill|minmax}
+* Offer images in several sizes with {srcset|picture}, and set the {viewport} meta tag
+? 2 | What are the trade-offs of Tailwind CSS?
+* Styles sit {in the markup|in the html|inline|next to the markup}, so there are fewer class {names} to invent
+* A shared {theme|scale|design tokens} keeps spacing and colours {consistent}
+* Unused classes are {removed|purged|stripped|not generated}, so the CSS file stays {small}
+* Cost: long, hard to {read} class lists, so move repeated ones into {components|component}
+! An element has `position: absolute`. What is it placed against?
++ Its nearest positioned ancestor
+- The element just before it
+- Its direct parent, always
+- The browser window, always
+: If no ancestor is positioned, it is placed against the page itself.
+
+@ a11y | Accessibility and PWAs | Languages | - | fullstack
+> WCAG has four principles: perceivable, operable, understandable, robust. Level AA is the usual target.
+> Automated tools find only some of the problems. Test with a keyboard and a screen reader too.
+> If your CV claims a WCAG level or a Lighthouse score, expect to be asked how you know.
+~ WCAG 2.1 quick reference | https://www.w3.org/WAI/WCAG21/quickref/
+~ web.dev: Learn PWA | https://web.dev/learn/pwa
+? 1 | What does WCAG 2.1 AA ask for? Give some examples.
+* Text {contrast} of at least {4.5|4.5:1} to 1 at normal size
+* Everything works with a {keyboard}, and the {focus} is visible
+* Images have {alt|text alternatives} text and form fields have {labels|label}
+* The page still works at 400% {zoom}, and {colour|color} is never the only signal
+? 2 | You say your app meets WCAG 2.1 AA. How would you back that up?
+* {Automated|axe|lighthouse} checks first, saying that they find only {some|part} of the problems
+* A {keyboard|tab key} run through the main tasks
+* A {screen reader|nvda|voiceover} test of the same tasks
+* Be {honest|open|clear} about what you {tested|checked} and what you didn't
+? 2 | When should you use ARIA, and when not?
+* Prefer a {native|real|semantic} HTML element, which already has the right {role|behaviour|behavior}
+* Use ARIA for {custom} widgets such as tabs, and for {live|dynamic} updates
+* It changes what is {announced|exposed}, not what the element does, so you must add {keyboard} support yourself
+* {Wrong|incorrect|bad} ARIA is worse than none
+? 2 | How do you make a modal dialog accessible?
+* Move {focus} into it when it opens, and {return|restore|back} to the button when it closes
+* Keep the Tab key {inside|trapped|within} it while it is open
+* Close it with {Escape|esc}
+* Give it a {title|name|label}, and prefer the native element opened with `{showModal}`
+? 2 | What makes a web app a PWA, and what does the user get?
+* It is served over {HTTPS} and has a {manifest} with its name, icons and start page
+* A {service worker} can {cache} files, so it opens without a connection
+* It can be {installed|install|installable} and opens in its own {window}
+* Limit: {iOS|Safari} and some device features are supported less well than in a {native} app
+? 3 | A user still sees the old version of your PWA after a release. Why, and how do you fix it?
+* The old service worker serves {cached} files and stays in {control|charge} until all its tabs close
+* The new one is downloaded but {waiting}
+* {Ask|tell|prompt|notify} the user to reload, or call `{skipWaiting}` with care
+* Give files {hashed|versioned} names, and {delete|clear|remove} old caches when the new worker activates
+! What is best for a clickable icon with no visible text?
++ A button with an aria-label
+- A div with a click handler
+- A span with a title attribute
+- An image with empty alt text
+: A button already works with the keyboard, and the label gives it a name.
+
+@ reactnative | React Native | Languages | - | fullstack
+> React Native shows real native views. There is no DOM, HTML or CSS file.
+> The new architecture replaces the old asynchronous bridge with JSI, so JavaScript and native code can call each other directly.
+~ React Native docs | https://reactnative.dev/docs/getting-started
+? 1 | How is React Native different from React on the web?
+* It uses components such as `{View}` and `{Text}`, which become native ones, not HTML
+* Styles are JavaScript {objects|object} using {flexbox}, with no cascade
+* The camera and GPS need native {modules|module|libraries}
+* Releases go through the {app stores|app store}, so they are {slower|reviewed}
+? 2 | React Native, fully native or a PWA: how do you choose?
+* React Native: one {codebase} for {iOS|Android|both platforms}, close to native quality
+* Fully native: best {performance} and the first access to new {platform|device|system} features
+* PWA: no store and {instant|quick|easy} updates, but fewer {hardware|device} features
+* Decide by the {team|skills}, the {budget|cost} and what the {users|user} need
+? 2 | A long list scrolls badly in React Native. What do you do?
+* Use {FlatList|FlashList} instead of a ScrollView, so only the {visible} rows are drawn
+* Give each row a stable {key|keys|keyExtractor} and {memoise|memoize|memo} it
+* Set {getItemLayout|fixed heights|fixed height} when you know the row height
+* Make {images|image} smaller, and {profile|measure} a release build
+? 2 | How would you show parking spaces that change live in a mobile app?
+* Receive changes over a {WebSocket|server-sent events|sse}, or by {polling} every few seconds
+* Show when the data was last {updated|refreshed}, and mark it when it is {stale|old|out of date}
+* {Pause|stop} updates while the app is in the {background}, to save battery
+* Redraw only the spaces that {changed}
+? 2 | What should a mobile app do when the connection drops?
+* Show the last {saved|cached|stored} data with a clear {offline} message
+* {Queue} the user's actions and {sync|send} them later
+* Retry with {backoff}, and make requests {idempotent} so a repeat does no harm
+! Where should a React Native app keep a login token?
++ In the Keychain or Keystore
+- In AsyncStorage as plain text
+- In a file in the app bundle
+- In a cookie set by the app
+: They encrypt it and tie it to the app. AsyncStorage isn't encrypted.

@@ -1,0 +1,288 @@
+@ ml | Machine learning basics | AI | 8 | ai
+> Split before you preprocess. Fit scalers on training data only, or you leak.
+> Precision: of what I flagged, how much was right. Recall: of what was there, how much I found.
+> ROC AUC can look good on very imbalanced data; check precision-recall too.
+~ Kaggle: Intro to ML | https://www.kaggle.com/learn/intro-to-machine-learning
+? 1 | What is overfitting, and how do you detect and reduce it?
+* The model learns {noise} in the training data and {generalises|generalizes} badly
+* Training score is {high|good} while {validation} is worse
+* More {data}, {augmentation}, {regularization|regularisation|dropout}, simpler model, {early stopping}
+? 1 | Precision or recall: which matters more for fraud detection?
+* A false positive {blocks|accuses|disturbs} an honest customer and tires the staff
+* A false negative {misses} a real fraud
+* It depends on {cost|costs}: with a {human} reviewing cases, favour recall
+* Tune the {threshold} on the {precision-recall|validation} curve instead of keeping {0.5|50%}
+? 2 | What is data leakage? Could it happen with video clips?
+* Information from the {test|validation} set reaches {training}
+* Clips from the {same video|same} in both sets inflate the score, so split by {video|source|camera}
+* {Augmented|augmentation} copies must stay in the training set
+? 2 | Your test set is small. How much do you trust an F1 of 0.8?
+* With only 100 {examples|samples} per class there is a wide {confidence interval|uncertainty}
+* Use {cross-validation|cross validation} or {bootstrap}
+* Compare with a {baseline}
+* Test on {different|new|unseen} sources before claiming it {generalises|generalizes}
+! 99% of transactions are legitimate and a model has 99% accuracy. What do you know?
++ Very little, it may predict "legitimate" every time
+- It is strong enough to go to production
+- It has high recall on the fraud cases
+- It is overfitting the fraud cases
+: Look at precision and recall for the rare class.
+
+@ dl | Deep learning: TensorFlow and PyTorch | AI | 8 | ai
+> PyTorch loop: `zero_grad`, forward, loss, `backward`, `step`. Switch `train()` and `eval()`, and use `no_grad` for inference.
+> CNNs find spatial patterns, LSTMs carry state over time, transformers attend to all positions at once.
+~ PyTorch: Learn the basics | https://pytorch.org/tutorials/beginner/basics/intro.html
+~ TensorFlow tutorials | https://www.tensorflow.org/tutorials
+? 1 | Walk through a PyTorch training loop.
+* `{zero_grad}` clears old gradients
+* {Forward} pass, then the {loss}
+* `{backward}` computes gradients and `optimizer.{step}` updates the weights
+* Validate in `{eval}` mode with `{no_grad}`
+? 2 | Why an LSTM after a CNN, and what would you use today?
+* The CNN gets {spatial} features from each {frame}
+* The LSTM models how they change over {time}, with {gates} that ease {vanishing gradients|vanishing}
+* Today: a {pretrained} backbone, a {3D CNN} or a video {transformer}
+* With little data, {transfer learning|pretrained} would likely help most
+? 2 | What does dropout do, and why does it change at inference?
+* It randomly {zeroes|drops|disables} units in training, which reduces {overfitting|co-adaptation}
+* At inference {all} units are used, with outputs {scaled}
+* In PyTorch, forgetting `{eval}` leaves it on
+? 2 | How do you move a model from training to a service?
+* Export: {SavedModel}, {TorchScript} or {ONNX}
+* Load it {once} at startup, behind a {REST|gRPC} API with input {validation}
+* {Batch} requests, set {timeouts}, watch {latency}
+* Use the {same preprocessing|same} as in training
+! Loss becomes NaN after a few steps. First thing to try?
++ Lower the learning rate
+- Add more layers
+- Remove the validation set
+- Increase dropout to 0.9
+: Also check for bad inputs, log(0) and exploding gradients.
+
+@ cv | Computer vision | AI | 8 | ai
+> YOLO detects in one pass: boxes, classes and confidence together. Non-maximum suppression removes overlapping boxes.
+> IoU = overlap / union. mAP averages precision over recall levels, classes and often IoU thresholds.
+? 1 | How does YOLO detect objects, and when would you choose it?
+* {One pass|single-stage|single stage|one stage} predicts boxes and classes together
+* {Non-maximum suppression|NMS} removes duplicates by {IoU}
+* Fast enough for a {Raspberry Pi|edge} device; two-stage detectors are {slower}
+* If the scene changes slowly, a {low} frame rate is {fine|enough}
+? 2 | How do you speed up a model on an edge device?
+* {Quantization|quantisation|int8} and {pruning}
+* A smaller model or {input size|resolution}
+* A runtime such as {TFLite|ONNX Runtime|NCNN}, or an {accelerator|coral}
+* Process {fewer|skip} frames
+? 2 | What would make a parking space detector fail in a real car park, and how would you handle it?
+* {Night|lighting|rain|weather}, {occlusion}, a moved {camera}
+* Collect such examples and {augment|retrain}
+* {Smooth|smoothing} results over several frames
+* Show {stale|last updated|offline} data as such when the device drops
+! NMS keeps:
++ The highest-confidence box among those that overlap a lot
+- Every box above the confidence threshold
+- The largest box in each grid cell
+- The average of all overlapping boxes
+: Boxes over the IoU threshold with a kept box are dropped.
+? 1 | What does a convolution layer do, and why not use only dense layers for images?
+* It slides small {filters|filter|kernels|kernel} over the image to find local {patterns|features|edges}
+* The same weights are {shared|reused} across the image, so there are far {fewer} parameters
+* It finds a pattern {wherever|anywhere|any position} it appears
+* Deeper layers combine edges into {shapes|parts|objects}
+? 2 | Classification, detection or segmentation: what is the difference?
+* Classification gives one {label} for the {whole} image
+* Detection gives a {box|boxes|bounding box} and a class for each {object}
+* Segmentation labels every {pixel}
+* For parking, detect the {cars|vehicles}, or classify each marked {space|slot} as free or taken
+? 2 | How do you evaluate an object detector?
+* A detection counts as correct if its {IoU|overlap} with the true box passes a {threshold}
+* Report {precision}, {recall} and {mAP}
+* Look at each {class} separately, and at {small|distant} objects
+* Measure {speed|fps|latency} on the real {device|hardware}
+? 2 | You have few labelled images. How do you still train a good model?
+* Start from {pretrained|pre-trained|transfer learning} weights and {fine-tune|fine tune|fine-tuning}
+* {Augment|augmentation} with flips, crops and brightness, but only in {realistic} ways
+* Label the most {uncertain|informative|useful} images first, which is {active learning}
+* Keep a {separate|held-out} test set of {real} images
+! Which augmentation is a bad idea for a model that reads number plates?
++ Flipping left to right
+- Changing the brightness
+- Adding a slight blur
+- Rotating by two degrees
+: Mirrored text never appears on a real plate, so the model would learn something false.
+
+@ llm | LLM applications | AI | - | ai,fde
+> Tokens drive cost, latency and limits. Stream for perceived speed.
+> Treat model output as untrusted input: validate, bound, and have a fallback.
+> Prompt injection can't be fully solved by a better prompt. Limit what the model can do.
+~ Claude docs | https://docs.claude.com
+? 1 | How do you make an LLM feature reliable enough for production?
+* {Validate|validation|schema} the output and have a {fallback|default} when parsing fails
+* {Timeouts|timeout}, {retries|retry} with backoff, and a second {provider}
+* {Evals|eval|evaluation} on real cases before each prompt or model change
+* {Log|monitor} tokens, latency and errors, without {private|sensitive|prompt} content
+? 2 | What is prompt injection, and how is an AI email assistant exposed to it?
+* Text in the {data|content} is read as {instructions|instruction}
+* Anyone can {send} an email that tries to change a summary or raise its {score|priority}
+* {Separate|delimit} data from instructions, but don't rely on it
+* Limit the damage: no {actions|tools} without {approval|confirmation|review}, clamped scores, {escaped|sanitised|sanitized} output
+? 2 | How do you control cost and latency?
+* A {smaller|cheaper} model for simple steps, {route|routing} hard ones up
+* {Cache|caching} answers and prompt prefixes
+* {Shorter|trim} prompts and `max_tokens`; {batch|batching} several items per call
+* {Budgets|budget|limits} per key; {stream|streaming} to show text early
+? 2 | How do you evaluate output that has no single right answer?
+* A {dataset|test set|eval set} of real inputs with {criteria|rubric}
+* {Code|deterministic|automatic} checks where possible: format, facts, length
+* An {LLM judge|llm as a judge|judge} for the rest, checked against {human} labels
+* Judges can be {biased|bias}: use another model than the {writer|generator}
+? 2 | What is the Model Context Protocol, and how does tool use work?
+* The model returns a structured {call|request} and {your code|the application} runs it
+* The {result} goes back to the model, in a {loop}
+* {MCP|protocol} standardises how apps connect to tools and data, so one {server} serves many clients
+* {Validate} arguments and limit {permissions}
+? 2 | Prompting, RAG or fine-tuning?
+* {Prompting|prompt} first: cheap and quick
+* {RAG|retrieval} for {private|changing|current} knowledge and citations
+* {Fine-tuning|fine tuning} for {style|format|behaviour} at scale, not for facts
+* Decide with {evals|measurements}
+! Temperature 0 means:
++ The most likely token is nearly always chosen
+- The output is guaranteed to be correct
+- The output is always identical across providers
+- The model stops at the first token
+: It reduces variation; it doesn't guarantee truth or bit-identical output.
+
+@ rag | RAG and vector search | AI | - | ai,fde
+> Pipeline: chunk, embed, index, retrieve, rerank, generate, cite. Most failures are retrieval failures.
+> Reciprocal Rank Fusion: score = sum of 1 / (k + rank), usually k = 60. It uses ranks, so scores needn't be comparable.
+> HNSW: approximate nearest neighbours on a layered graph. Faster queries and more memory than IVFFlat.
+~ pgvector | https://github.com/pgvector/pgvector
+? 1 | Explain RAG end to end.
+* {Chunk|chunks} documents, {embed|embeddings} them and store them in an {index}
+* {Retrieve|retrieval} the closest chunks for a question, then optionally {rerank}
+* Put them in the {prompt|context} and ask for an answer with {citations|sources}
+* {Refuse} when nothing relevant is found
+? 2 | Why combine vector and keyword search?
+* Vectors catch {meaning|paraphrases|semantic|synonyms}
+* Keywords catch {exact} terms: names, codes, {acronyms}
+* {RRF|reciprocal rank fusion} merges by {rank}, since the scores aren't {comparable}
+* In PostgreSQL `websearch_to_tsquery` {ANDs|requires all|and} the words, so long questions need the vector half
+? 2 | What does a reranker add, and what does it cost?
+* A {cross-encoder|cross encoder} reads question and chunk {together}, so it is more accurate
+* Too {slow} for the whole corpus, so it runs on the top {20|candidates}
+* It adds {latency|delay}, so {measure|test} it on your own hardware
+* Its score doubles as {confidence} for refusing
+? 2 | How can a RAG system decide to say "I don't know"?
+* A {confidence} value is compared with a {threshold}
+* An RRF score can't be used: even a {nonsense|irrelevant} query's top hit gets at least {1/61}
+* Hybrid uses the best {cosine} similarity; rerank uses the {reranker|top} score
+* Below it, there is {no LLM call|no call}, which also saves cost
+? 2 | How do you evaluate retrieval separately from the answer?
+* Label the {relevant} chunks for each question
+* {Recall@k|recall}: was it found; {MRR}: how high the first one ranked
+* Answer: {faithfulness} to the sources and {relevancy|relevance}
+* Include {unanswerable} questions; if recall is low, fix {retrieval} first
+? 2 | How do you choose a chunk size?
+* Too small loses {context}; too large {dilutes|blurs} the embedding and costs tokens
+* Split on {structure|headings|heading}; a few {hundred} tokens is a common start
+* {Overlap} helps when ideas cross a boundary
+* Decide by {measuring|evals|recall}
+! RRF with k = 60: a chunk ranked 1st by vectors and 3rd by keywords scores:
++ 1/61 + 1/63
+- 1/60 + 1/60
+- 1/1 + 1/3
+- 61 + 63
+: k flattens the gap between top ranks.
+! Why does HNSW sometimes miss the true nearest neighbour?
++ It searches a graph approximately
+- It only compares the first dimensions
+- It rounds vectors to whole numbers
+- It ignores vectors added after the build
+: Raise `ef_search` for more recall at more latency.
+
+@ mlops | MLOps | AI | 8 | ai
+> Version code, data, model and config together. Monitor inputs and predictions, since labels arrive late or never.
+~ Google Cloud: MLOps | https://cloud.google.com/architecture/mlops-continuous-delivery-and-automation-pipelines-in-machine-learning
+? 1 | What is drift, and how do you detect it?
+* {Data drift|input}: the inputs change; {concept drift|concept}: the relation to the label changes
+* Compare live {distributions|distribution} with {training}
+* Track {performance|accuracy} when labels arrive
+* {Retrain|retraining} on a trigger, and compare before you {replace|promote}
+? 2 | How do you release a new model safely?
+* Beat the current one on a fixed {test set|holdout|eval}
+* {Shadow} it on live traffic first
+* Then {canary} or {A/B}, with quick {rollback|roll back}
+* A {registry} records version, data and metrics
+! Which has to be versioned to reproduce a model?
++ Code, data, configuration and environment
+- Code and the final weights only
+- The weights and the API schema
+- The data and the dashboard
+: Random seeds too.
+? 1 | What is different about running an ML model in production compared with ordinary software?
+* Behaviour depends on {data} as well as {code}, so both need versions
+* It can get worse {silently|quietly|without errors} when the {inputs|world} change
+* Tests check {quality|metrics|accuracy} against a {threshold|minimum}, not only exact outputs
+* You need a way to {retrain|retraining} and {redeploy|release} it
+? 2 | What would you monitor for a model in production?
+* Service health: {latency}, {errors|error rate}, throughput and memory
+* Inputs: {missing|null} values, ranges and {distribution|distributions|drift}
+* Predictions: the share of each {class|label} and the {confidence} scores
+* Real {accuracy|quality} once {labels|ground truth|feedback} arrive
+? 2 | Batch, online or streaming predictions: how do you choose?
+* Batch: score many rows on a {schedule|nightly}, cheap and simple, when results can {wait}
+* Online: one request at a time behind an {API}, when a {user} is waiting
+* Streaming: react to {events|event} as they {arrive|happen}
+* Decide by how {fresh|freshness} the result must be, and by {cost}
+? 2 | What is training-serving skew, and how do you prevent it?
+* The model gets {different} features in production than it learned from
+* Often the {preprocessing|feature code|transformation} was written {twice|separately}
+* {Share|reuse} one pipeline, or {package|bundle} it with the model
+* {Log} live features and {compare} them with the training data
+? 3 | How would you put a model that spots theft in CCTV footage into production?
+* Serve it on an {edge|on-site} device near the cameras, or behind an {API}
+* Keep a {human|person} reviewing each flag, and save their decision as a new {label}
+* Watch the {false alarm|false positive} rate for each {camera|store}
+* Start in {shadow} mode in {one} store, then expand
+! Live accuracy falls over time, but the inputs look the same as before. Most likely cause?
++ Concept drift
+- Data drift
+- Underfitting
+- Class imbalance
+: The link between the inputs and the right answer has changed, so the model needs new labels and retraining.
+
+@ aidev | AI-assisted development | AI | - | all
+> You own every line you commit, whoever or whatever wrote it.
+> Good results come from context: the goal, the limits, an example from the codebase and a way to check the result.
+> Have one real example ready of a prompt, rule or command that saved you time.
+? 1 | How do you use AI tools when you write code?
+* For {boilerplate|tests|first drafts|drafts} and for exploring {unfamiliar|new} code
+* You give {context}: the goal, the {limits|constraints|rules} and an example
+* You {read|review} and {test|run} the result before you commit it
+* You say where you {avoid|never|don't} use them, such as with {confidential|secret|secrets|private} data
+? 2 | How do you check code that an AI wrote?
+* {Read|understand} it until you can {explain} each line
+* Run the {tests|test}, and add some for {edge cases|edge case}
+* Look for {invented|made-up|made up|hallucinated} functions and {outdated|old} libraries
+* Check {security}: unchecked {input|inputs}, secrets and permissions
+? 2 | What do you put in a rules file or custom command for a coding assistant?
+* The project's {conventions|standards|style} and how to {build|test|run} it
+* What it must {never|not do|not touch}
+* A good {example|examples} from the codebase to follow
+* Keep it {short}, store it in {git|version control|the repo}, and improve it when the output is wrong
+? 2 | What are the risks of AI coding tools in a company?
+* {Confidential|private|customer|sensitive} data can leave the company, so use only {approved|allowed} tools
+* Code can look {right|convincing|plausible|correct} and still be {wrong|buggy}
+* There is more to {review}, and people may {understand|learn} less of their own system
+* An agent that reads untrusted text can be tricked by {prompt injection}, so limit its {permissions|access}
+? 2 | How would you measure whether an AI tool helps your team?
+* Compare {before} and after on {similar|the same} work
+* Look at {cycle time|lead time|delivery time}, not {lines of code|lines}
+* Watch {bugs|defects}, {rework|reverts} and review time
+* {Ask|survey} the developers, but remember that {feeling|feels} faster isn't proof
+! An assistant suggests a package you have never heard of. What is the first step?
++ Check that it exists and can be trusted
+- Install it and see if the tests pass
+- Ask the assistant whether it is safe
+- Pin it to the newest version
+: Assistants sometimes invent package names, and attackers can register those names.

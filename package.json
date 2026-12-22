@@ -1,0 +1,8 @@
+{
+  "name": "interview-prep",
+  "description": "A local interview practice app for software engineers, with spaced repetition and runnable coding tasks",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

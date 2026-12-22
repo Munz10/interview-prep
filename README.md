@@ -1,0 +1,108 @@
+# Interview Prep
+
+A local app for practising software engineering interviews. You answer questions, it checks your answer against key points, and it brings each question back when you are due to review it. It covers 49 topics with 283 open questions, 81 multiple-choice questions and 39 coding tasks.
+
+- **Questions** on languages, data, architecture, delivery, AI and computer science basics
+- **Coding tasks** in JavaScript and SQL that run and are tested in the browser
+- **Mock interviews** with a timer, for five roles
+- **Spaced repetition**, so weak answers come back sooner
+
+Everything runs on your computer. There are no accounts, no packages to install and no calls to the internet, except when you open a "Read more" link.
+
+## Start
+
+Needs [Python](https://www.python.org/downloads) 3.8 or newer.
+
+- **Windows:** double-click `start.bat`.
+- **Terminal:** `python server.py --open`
+
+It opens http://localhost:4321. Keep the window open while you use it, and press Ctrl+C to stop. For another port, set `PORT` first.
+
+## What is in it
+
+| Tab | Use it to |
+|---|---|
+| Today | Follow three daily steps (review, learn, code), and see your weakest topics and a readiness map |
+| Learn | Read short notes, search, and open model answers |
+| Practice | Answer in writing or out loud and score yourself against key points |
+| Code | Solve JavaScript and SQL tasks with tests; write Go, Java and Python against a checklist |
+| Mock interview | Take a timed interview for one of five roles, scored at the end |
+| Your work | Practise talking about your projects and job, and check the points that could catch you out |
+| Stories | Write your behavioural answers |
+| 8-week plan | See your readiness for each week of an example study plan |
+| Results | Review mock interviews, points you keep missing, and back up your progress |
+| How it works | Read how scoring, review dates and readiness work, and try the scoring |
+
+## How scoring works
+
+Each open question has 3 to 5 key points. The app ticks a point when at least half of its key terms are in your answer. This is word matching, so correct the ticks yourself. Your score is the share of points ticked.
+
+A score of 80% or more brings the question back after 3 days, then 8, 20 and 50. Scores of 50 to 79% come back after 2 days, and lower ones tomorrow. Repeating a question before it is due doesn't lengthen the gap. Readiness counts unanswered questions as zero.
+
+### Optional: feedback from a local model
+
+If [Ollama](https://ollama.com) is running with a chat model (for example `ollama pull llama3.2`), a "Get feedback" button appears after a written answer. Reload the page after you start Ollama. Your answers go only to Ollama on this computer.
+
+## Your progress
+
+Saved in `data/progress.json`, with the previous version in `data/progress.backup.json`. The folder is git-ignored because it holds your answers and stories.
+
+## Make it yours
+
+The questions about jobs and projects are general, because the app doesn't know you. To add your own, create `content/private-me.txt` with a topic for each project, in the group "Your work":
+
+```
+@ myproject | Project: my project | Your work | - | all
+^ My 30-second pitch.
+% A number I should be able to explain.
+? 1 | Why did you build it?
+* The {problem} it solves
+* Who {uses|needs} it
+* What {changed|improved} because of it
+```
+
+Git ignores files named `content/private*.txt`, so your notes stay on your computer. To use a topic in mock interviews, add its ID to `ROLES` in `content/plan.js`.
+
+## Add questions
+
+Edit the `.txt` files in `content/` and reload the page. The first character of each line says what it is:
+
+```
+@ id | Title | Group | week or - | roles
+> A note to know first
+~ Link text | https://example.com
+^ A 30-second pitch
+% Something to check before the interview
+? 2 | An open question, level 1 to 3
+* A key point with a {main term|accepted synonym}
+! A multiple-choice question
++ The right option
+- A wrong option (three of these)
+: Why it is right
+```
+
+Changing the wording of a question resets its history. Coding tasks are in `content/challenges.js`; the weekly plan, story prompts and interview line-ups are in `content/plan.js`. The app shows a message if a line has the wrong format. If you have Node.js, `npm test` checks the content more closely.
+
+## How it is built
+
+- `server.py` uses only Python's standard library. It listens on 127.0.0.1, refuses other host names, and needs a custom header for every change, so other websites can't read or change your progress.
+- The pages are plain JavaScript modules with no framework and no build step.
+- Your code and SQL run in Web Workers that are stopped after 5 seconds, so an endless loop can't freeze the page. SQL runs on SQLite, compiled to WebAssembly.
+- Progress is written to a new file and then renamed, so a crash can't leave half a file. If two tabs are open, the second one is told to reload and doesn't overwrite the first.
+
+Known limits: scoring matches words, not meaning. Go, Java and Python tasks use a checklist and don't run in the app. The automated tests check the content and the matching, not the pages or the server.
+
+## Files
+
+```
+server.py      Local server, progress file and Ollama connection
+start.bat      Starts the app on Windows
+content/       Questions, coding tasks and plan
+public/        The app; vendor/ has sql.js (MIT), fonts/ has open-licence fonts
+test/          Content checks (Node.js, optional)
+data/          Your progress, created on first use
+```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). sql.js and the fonts have their own licences, in `public/vendor/` and `public/fonts/`.

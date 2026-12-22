@@ -1,0 +1,385 @@
+@ principles | SOLID and design principles | Architecture | 1 | java,go,fullstack
+> Principles are trade-offs, not laws. Interviewers want an example from your code and a case where you would not apply one.
+> DRY is about knowledge, not text. Two pieces of code that look alike but change for different reasons should stay apart.
+~ Baeldung: SOLID | https://www.baeldung.com/solid-principles
+~ Fowler: YAGNI | https://martinfowler.com/bliki/Yagni.html
+? 1 | Explain SOLID with one line each.
+* {Single responsibility|SRP}: one reason to {change}
+* {Open/closed|open closed}: {extend} behaviour without modifying tested code
+* {Liskov}: a subtype works wherever the {base|parent} type is expected
+* {Interface segregation}: small, focused {interfaces}
+* {Dependency inversion}: depend on {abstractions}, not details
+? 2 | Give an example of a Liskov violation.
+* A subtype {breaks|violates} what callers rely on
+* Square extending {Rectangle}: setting the width also changes the {height}
+* Or a method that throws {UnsupportedOperation|unsupported}
+* Fix it with a smaller {interface} or {composition}
+? 2 | Why prefer composition over inheritance?
+* Inheritance {couples|coupling} you to the parent's {implementation|internals}
+* Composition can be swapped at {runtime} and tested with {fakes|mocks}
+* It avoids class {explosion} when behaviours combine
+* Inheritance is fine for a true, stable {is-a} relation
+? 2 | When is duplicated code better than a shared abstraction?
+* When the copies change for {different reasons|different}
+* When you've seen only {two|one} cases, so the abstraction is a guess ({rule of three})
+* Services can each keep {their own|a copy} of a small event class to avoid {coupling|lockstep|shared library}
+! A router defines a small Observer interface and depends on that instead of Prometheus. Which principle is that?
++ Dependency inversion
+- Liskov substitution
+- Law of Demeter
+- Don't repeat yourself
+: The router owns the abstraction and the metrics package implements it.
+! `order.getCustomer().getAddress().getCity()` breaks:
++ The Law of Demeter
+- The open/closed principle
+- The interface segregation principle
+- The YAGNI principle
+: Ask the order for what you need instead of walking its structure.
+
+@ patterns | Design patterns | Architecture | 2 | java,go,fullstack
+> Creational: Factory Method, Abstract Factory, Builder, Prototype, Singleton.
+> Structural: Adapter (change the interface), Decorator (add behaviour), Facade (simplify), Proxy (control access), Composite (trees), Bridge (split two dimensions), Flyweight (share state).
+> Behavioural: Strategy, Observer, Command, State, Chain of Responsibility, Template Method, Iterator, Mediator, Memento.
+~ Refactoring.Guru: catalog | https://refactoring.guru/design-patterns/catalog
+? 1 | Which design patterns have you used in your own projects?
+* {Adapter}: each payment or email {provider} behind one interface
+* {Circuit breaker} or {State}: closed, open and half-open
+* {Decorator} or {chain of responsibility|chain}: HTTP {middleware}
+* {Observer}: metrics hooks, or events on a {topic exchange|rabbitmq}
+* Say {why|problem} each was needed, not only its name
+? 1 | Factory Method, Abstract Factory, Builder: when do you use each?
+* Factory Method lets a method or {subclass} decide which {type|class} to create
+* Abstract Factory creates {families} of related objects
+* Builder creates one {complex} object {step by step} with optional parts
+* Use a plain {constructor} until you need more
+? 2 | Why is Singleton often called an anti-pattern?
+* It is {global} state with {hidden} dependencies
+* It makes {tests|testing} affect each other
+* It needs care with {threads|thread safety|concurrency}
+* Let the {container|DI|dependency injection} manage a single instance
+? 2 | Adapter, Decorator, Proxy and Facade all wrap something. What is the difference?
+* Adapter changes the {interface}
+* Decorator keeps the interface and {adds} behaviour
+* Proxy keeps the interface and {controls} access: lazy, remote, cached, secured
+* Facade gives a {simpler} front to a whole {subsystem}
+? 2 | Strategy or State?
+* Both delegate to an object behind an {interface}
+* Strategy: the {client|caller} picks the algorithm, and strategies don't know each other
+* State: the object changes {behaviour} as its state {changes|transitions}
+* Example: pricing rules against a circuit {breaker} or order status
+? 2 | Where does Chain of Responsibility appear in tools you use?
+* Servlet {filters} and the Spring Security {filter chain|filter}
+* {Express} or Go {middleware}
+* Each handler {processes|handles}, passes on or {stops} the request, as auth does before a rate limiter
+! Go HTTP middleware `func(http.Handler) http.Handler` is an example of:
++ Decorator
+- Builder
+- Flyweight
+- Memento
+: Same interface in and out, with behaviour added.
+! Undo and redo of user actions fits best with:
++ Command
+- Mediator
+- Bridge
+- Abstract Factory
+: Each action is an object that can be executed and reversed. Memento can store the state.
+
+@ messaging | Messaging: RabbitMQ and Kafka | Architecture | 5 | java,go
+> RabbitMQ: exchange, binding, queue. Smart broker, messages leave when acknowledged. Kafka: partitioned log, consumers track offsets, messages stay and can be replayed.
+> At-least-once is the usual guarantee, so consumers must be idempotent.
+> Outbox: write the event in the same transaction as the state change, then publish it separately.
+~ microservices.io: Transactional outbox | https://microservices.io/patterns/data/transactional-outbox.html
+~ Kafka quickstart | https://kafka.apache.org/quickstart
+? 1 | What are the RabbitMQ exchange types?
+* {Direct}: exact {routing key} match
+* {Topic}: pattern match with `*` and `#`, such as `order.*.created`
+* {Fanout}: copies to {every|all} bound queue
+* {Headers}: matches on message headers
+? 2 | RabbitMQ or Kafka: how do you choose?
+* RabbitMQ for {task|work} queues, flexible {routing} and per-message acks
+* Kafka for high {throughput} event {streams|stream|log}, {replay} and many independent consumers
+* Kafka orders within a {partition}
+* For a low volume of events, {RabbitMQ} is often enough and {simpler}
+? 2 | How do you make a consumer idempotent?
+* Give each message a unique {key|id|event id}
+* Record processed keys and {skip} duplicates
+* Record it only {after} the effect succeeds, or in the {same transaction} as the effect
+* Share the store ({Redis|database|unique constraint}) if there are several replicas
+? 2 | How do retries and a dead-letter queue work together?
+* Retry {transient} failures with exponential {backoff}
+* After the last attempt, {reject} without {requeue}, so the message goes to the {DLX|dead-letter exchange|DLQ}
+* Requeuing at once creates a {hot loop|loop}
+* {Alert|monitor} on the DLQ, fix the cause, then {replay}
+? 3 | What is the dual-write problem and how does the outbox solve it?
+* Updating the database and publishing are {two} systems, so a crash {between} them loses or invents an event
+* Outbox: save the event in the {same transaction} as the state
+* A {relay|poller|CDC|debezium} publishes it afterwards
+* Delivery is still {at-least-once|at least once}, so consumers stay {idempotent}
+? 3 | How is ordering handled in Kafka, and what can break it?
+* Order holds inside a {partition}, chosen by the message {key}
+* One partition is read by one consumer in a {group}
+* Adding {partitions} changes the key mapping
+* Retry topics and producer retries without {idempotence|idempotent} can {reorder}
+! At-least-once delivery means:
++ A message may arrive more than once
+- A message arrives exactly one time
+- A message may be lost but not repeated
+- A message arrives in the order sent
+: At-most-once is the one that can lose messages.
+! In RabbitMQ, a queue already exists and you redeclare it with new dead-letter arguments. Result?
++ The declaration is refused
+- The queue is updated in place
+- A second queue is created
+- The new arguments are ignored
+: PRECONDITION_FAILED. Delete the old queue first, or use a new name.
+
+@ protocols | MQTT, Protocol Buffers and gRPC | Architecture | 7 | go
+> MQTT is a light publish/subscribe protocol over TCP. QoS 0 at most once, 1 at least once, 2 exactly once between client and broker.
+> Protobuf identifies fields by number. Never reuse or change one; mark removed numbers `reserved`.
+> gRPC runs on HTTP/2, with unary, server, client and bidirectional streaming.
+~ proto3 guide | https://protobuf.dev/programming-guides/proto3/
+~ gRPC Go quickstart | https://grpc.io/docs/languages/go/quickstart/
+? 1 | Explain MQTT QoS levels and which you would use for sensor reads.
+* QoS 0: {at most once|fire and forget}
+* QoS 1: {at least once}, so {duplicates} are possible
+* QoS 2: {exactly once}, with a slower {handshake|four-step}
+* Frequent reads can use QoS {0} or 1, since the next read replaces a lost one; use 1 for {state|events|commands} you can't lose
+? 1 | Why Protocol Buffers instead of JSON for a device stream?
+* {Binary} and {smaller|compact}, {faster} to parse
+* A typed {schema} with generated {code} in many languages
+* Safe {evolution|backward compatibility} through field numbers
+* Cost: not {human-readable|readable}, and needs {tooling|schema} to debug
+? 2 | How do you change a protobuf schema without breaking old readers?
+* {Add} fields with {new} numbers; old readers {ignore} unknown ones
+* Never {change|reuse} a number or its type
+* Mark deleted numbers {reserved}
+* Proto3 can't tell unset from the {default|zero} value unless the field is {optional}
+? 2 | gRPC or REST for service-to-service calls?
+* gRPC: {HTTP/2}, {binary}, generated clients, {streaming}, {deadlines}
+* REST: {simple}, cacheable, easy to {debug|curl}, native in {browsers|browser}
+* Use gRPC {internally|internal} and REST at the {public|edge} side
+* gRPC needs an {L7|layer 7|client-side} load balancer, since connections are long-lived
+? 2 | How do MQTT retained messages and the last will work?
+* The broker keeps the last {retained} message per topic and sends it to {new subscribers|new}
+* The {last will|will} is published by the broker when a client {disconnects|drops} unexpectedly
+* Together they show device {status|online|presence}
+! In MQTT, `site/+/reads` matches:
++ site/dock1/reads
+- site/dock1/door2/reads
+- site/reads
+- site/dock1/reads/raw
+: `+` is exactly one level, `#` is any number at the end.
+! A field was removed from a .proto. What should happen to its number?
++ Mark it reserved
+- Give it to the next new field
+- Renumber the fields after it
+- Set it to zero in old clients
+: Reuse would make old data decode as the wrong field.
+
+@ micro | Microservices | Architecture | 5 | java,go
+> Split by business capability, not by technical layer. Each service owns its data.
+> Every remote call needs a timeout. Then add retries with jitter, a circuit breaker and bulkheads.
+> Start with a modular monolith unless teams or scaling needs force a split.
+~ microservices.io patterns | https://microservices.io/patterns/
+~ Azure: Cloud design patterns | https://learn.microsoft.com/en-us/azure/architecture/patterns/
+? 1 | When would you not use microservices?
+* Small {team} or an unclear {domain}
+* They add {network} failures, {distributed} data, deployment and {monitoring|observability} work
+* A {modular monolith|monolith} keeps boundaries without that cost
+* Split when parts must {scale|deploy} independently or teams block each other
+? 2 | How do you keep data consistent across services without a distributed transaction?
+* A {saga}: local transactions, with {compensating|compensation} actions when one fails
+* {Choreography}: services react to events; simple, but the flow is hard to {see|follow|trace}
+* {Orchestration}: one coordinator; clearer, but more {central|coupled}
+* Accept {eventual consistency|eventual}, and make steps {idempotent}
+? 2 | Explain a circuit breaker and its states.
+* {Closed}: calls pass and failures are {counted|count}
+* {Open}: calls {fail fast|fail immediately|are rejected} for a cooldown
+* {Half-open|half open}: a {trial|limited} call decides whether to close or reopen
+* It protects the caller's {threads|resources} and gives the dependency time to {recover}
+? 2 | What can go wrong with retries?
+* Retrying a {non-idempotent|not idempotent} call repeats its effect
+* Synchronised retries cause a {retry storm|thundering herd|storm}, so add {jitter}
+* Retries at several layers {multiply}
+* Retry only {transient|retryable} errors, with a {limit|budget|deadline}, and respect {Retry-After}
+? 2 | What are CQRS and event sourcing, and do they need each other?
+* CQRS separates the {write|command} model from the {read|query} model
+* Event sourcing stores {events} as the source of truth and {replays|rebuilds|derives} state
+* They're {independent|separate}, though often combined
+* Costs: {eventual consistency}, event {versioning}, more moving parts
+? 2 | What does an API gateway do, and what is a BFF?
+* One entry point for {routing}, {authentication|auth}, {rate limiting|rate limits}, TLS and logging
+* Keep {business logic} out of it
+* It can become a {bottleneck|single point of failure}
+* A {backend for frontend|bff} tailors an API to {one client|each client|mobile}
+? 3 | How does service discovery work, client-side against server-side?
+* Instances register in a {registry}, which tracks {health}
+* Client-side: the {client} queries it and {balances|load balances}
+* Server-side: a {load balancer|proxy} does it
+* {Kubernetes} gives the server-side form with {Services|service} and {DNS}
+! Two services share one database schema. The main problem is:
++ A schema change by one can break the other
+- Queries can no longer use indexes
+- Neither can run in containers
+- Transactions stop being atomic
+: Shared data couples their releases. Use one database per service.
+! A bulkhead pattern:
++ Isolates resource pools so one failure doesn't use up everything
+- Stops calling a dependency after repeated failures
+- Splits one request into parallel parts
+- Copies each write to a second region
+: For example a separate connection pool per dependency.
+
+@ ddd | Domain-driven design | Architecture | 7 | java
+> Strategic design matters most: ubiquitous language, bounded contexts, context mapping.
+> An aggregate is a consistency boundary. Change one aggregate per transaction and refer to others by ID.
+~ Fowler: Bounded Context | https://martinfowler.com/bliki/BoundedContext.html
+? 1 | What is a bounded context?
+* A boundary inside which a {model} and its {language|terms} have one meaning
+* "Customer" can {differ|mean different} between sales and support
+* It is often a good {service} boundary
+? 2 | Entity, value object, aggregate: explain with an order.
+* Entity has {identity} over time: the {Order}
+* Value object is defined by its {values|attributes} and {immutable}: {Money}, Address
+* Aggregate: the order with its lines, changed only through the {root}
+* The root protects {invariants|rules}, such as the total matching the lines
+? 2 | What is an anti-corruption layer? Where would it help with a legacy ERP?
+* A {translation|translates} layer between your model and an {external|legacy} one
+* It stops foreign {concepts|terms|model} leaking into your domain
+* Built from {adapters|adapter} and {facades|facade}
+* The cost is extra {mapping} code, worth it for a legacy or third-party system
+! References between aggregates should be by:
++ Identity
+- Direct object reference
+- Shared database join
+- Copying the whole aggregate
+: IDs keep each aggregate a separate unit of consistency.
+? 1 | What is ubiquitous language, and why does it matter?
+* One shared {vocabulary|set of terms|set of words} for developers and {domain experts|the business|experts}
+* The same words appear in {conversations|meetings}, {code} and tests
+* It prevents {misunderstandings|misunderstanding|confusion|translation}
+* It holds inside one {bounded context}, not across the whole {company|system}
+? 2 | How do you choose the size of an aggregate?
+* Keep it {small}: only what must be {consistent|consistency} at the same moment
+* It is loaded and saved as one unit, in one {transaction}
+* Large ones cause {contention|conflicts|locking} and {slow} loads
+* Refer to others by {ID|identity}, and update them through {events|eventual consistency}
+? 2 | What is a domain event, and how is it different from an integration event?
+* It records something that {happened}, named in the {past tense|past}, such as OrderPlaced
+* A domain event stays {inside|within|internal} one bounded context
+* An integration event goes to {other services|outside|external}, so it is a {contract} with a stable schema
+* Publish it reliably with an {outbox}
+? 2 | Domain service or application service: what goes in each?
+* Domain service: a business {rule|logic} that doesn't fit in one {entity|aggregate}
+* Application service: runs one {use case}: load, call the domain, {save}
+* It also handles {transactions|transaction} and {permissions|security|authorization}, but no business rules
+* If entities hold only getters and setters, the model is {anaemic|anemic}
+? 2 | When is domain-driven design not worth it?
+* For simple {CRUD} screens with few business {rules}
+* When no {domain expert|expert} has time to talk to you
+* It costs {time} and adds {layers|mapping|classes}
+* You can still use a shared {language} and clear {boundaries|contexts} without the rest
+! Which job belongs in the repository of an Order aggregate?
++ Loading and saving whole orders
+- Updating one order line directly
+- Checking if an order can be paid
+- Sending the order confirmation
+: A repository works with the whole aggregate. The payment rule belongs in the Order itself.
+
+@ api | API design | Architecture | 7 | java,go,fullstack
+> Nouns for resources, verbs from HTTP. GET is safe; GET, PUT and DELETE are idempotent; POST isn't unless you add a key.
+> 400 malformed, 401 not authenticated, 403 not allowed, 404 missing, 409 conflict, 422 fails validation, 429 too many, 503 unavailable.
+~ Microsoft REST API guidelines | https://github.com/microsoft/api-guidelines
+? 1 | What does idempotent mean, and how do you make a POST idempotent?
+* Repeating the request has the same {effect} as doing it {once}
+* The client sends an {idempotency key|key}
+* The server stores the key with the {result|response} and {returns|replays} it on a repeat
+* Handle {concurrent} duplicates with a {unique constraint|unique|lock}
+? 2 | Offset or cursor pagination?
+* Offset is simple and can {jump} to a page, but is {slow} on deep pages
+* Offset {skips|repeats|misses} rows when data changes
+* Cursor continues after the last {key|id} using an {index}; stable and fast
+* Cursors need a {unique|deterministic} sort order
+? 2 | How do you version an API without breaking clients?
+* Make {additive|backward compatible|backwards compatible} changes and avoid versions
+* {Removing}, renaming or changing a type is breaking
+* Version in the {URL|path} or a {header}
+* Announce {deprecation}, {monitor} use, then remove
+? 2 | An order fails because the item is out of stock. Why return 409, and not 400 or 503?
+* 400 would mean the {request} is wrong; it isn't
+* {409|conflict} says it conflicts with the current {state} and could succeed {later}
+* {503} is a fair alternative, with {Retry-After}, but suggests the whole service is {unavailable|down}
+? 3 | How would you protect a public API from abuse?
+* {Authentication|auth} and per-key {authorization|scopes|permissions}
+* {Rate limits|rate limiting} and {quotas|budgets}, answered with {429}
+* {Validation|validate} and body {size} limits
+* {Timeouts}, {logging|audit}, and no secrets in {logs|URLs}
+! A user is logged in but may not delete this resource. Which status?
++ 403
+- 401
+- 405
+- 422
+: 401 means "I don't know who you are".
+! Which method is not idempotent by definition?
++ POST
+- PUT
+- DELETE
+- GET
+: PATCH isn't guaranteed to be either.
+
+@ sysdesign | System design | Architecture | 8 | all
+> Method: requirements, estimates, API and data model, high-level design, deep dive, failures and bottlenecks. Leave time for the last one.
+> Useful sums: a day is about 100,000 seconds, so 10 million requests a day is about 100 per second; plan for a peak of several times that.
+> Fan-out on write makes reads cheap; fan-out on read makes writes cheap. Real feeds mix both.
+~ System Design Primer | https://github.com/donnemartin/system-design-primer
+? 2 | Design a URL shortener.
+* Requirements: create, {redirect}, expiry, analytics; {read-heavy|reads}
+* Code from a {counter|sequence} in {base62|base 62}, or {random} with a collision check
+* Key-value lookup with a {cache} in front, since links rarely change
+* {302} keeps analytics, {301} is cached by browsers
+* Guard against {abuse|malicious|spam}, and count clicks {asynchronously|async|queue}
+? 2 | Design a rate limiter. Compare the algorithms.
+* {Token bucket}: allows {bursts|burst} with a steady refill
+* {Fixed window}: simple, but up to {2×|twice|double|2x} the limit at the boundary
+* {Sliding window}: smoother, costs more {memory|storage}
+* Shared state in {Redis} with an {atomic|Lua} script
+* Decide {fail open|fail closed|fallback} when it is down, and return {429} with Retry-After
+? 3 | Design a chat system.
+* Persistent {WebSocket|websockets} connections to gateway servers
+* A {registry|presence|session} maps users to servers; servers talk through {pub/sub|message broker|broker}
+* Store messages by {conversation} with an ordered {id|sequence}
+* {Offline} users get {push} notifications and sync on reconnect
+* Delivery is at-least-once, so clients {deduplicate|dedupe} by message ID
+? 3 | Design a news feed.
+* {Fan-out on write|push}: write each post to followers' feeds, so reads are {fast}
+* {Fan-out on read|pull}: merge at read time, so writes are cheap
+* {Celebrity|celebrities|popular} accounts need the pull model; use a {hybrid}
+* Feeds hold post {IDs|id} in a {cache}, with {cursor} pagination
+? 2 | Design a notification system.
+* Services publish {events}; a notification service applies {preferences} and templates
+* A {queue} per channel ({email}, push, SMS) isolates a slow provider
+* {Retry|retries} with backoff, {DLQ|dead-letter}, and {idempotency|dedupe|deduplicate} keys
+* {Rate limit|rate limits} per user, and track delivery
+? 3 | Design a pipeline that ingests 5,000 readings per second from warehouse sensors.
+* Sensors publish to a {broker|MQTT|Kafka}, partitioned by {site|device}
+* Consumers {deduplicate|dedupe|smooth} repeated readings and derive the current {state|events}
+* {Batch} writes to a {time-series|partitioned} store; keep current state separate for lookups
+* Handle {late|out-of-order} data with event {time}, and {backpressure|buffering} when consumers lag
+* Estimate: 5,000/s is about {430 million|432 million|0.4 billion} a day, so plan {retention|aggregation}
+? 3 | Take one of your own projects and scale it 100 times. What breaks first?
+* Pick one and name the {bottleneck} from {measurements|numbers|load test}
+* It may be {in-memory|lock} state that only one instance can hold
+* Or a {database|Redis} call on every request, or a {connection|thread} pool that runs out
+* Give the {next step|change} and its {trade-off|cost}
+! 50 million requests a day is about how many per second on average?
++ 580
+- 58
+- 5,800
+- 58,000
+: 50,000,000 / 86,400 ≈ 579. Then multiply for the peak.
+! Fan-out on write performs worst for:
++ A user with millions of followers
+- A user who posts once a year
+- A user who follows many accounts
+- A user who reads the feed often
+: One post becomes millions of writes.

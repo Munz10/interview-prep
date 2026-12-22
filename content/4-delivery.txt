@@ -1,0 +1,352 @@
+@ docker | Docker | Delivery | 6 | all
+> A container is a process isolated by namespaces and limited by cgroups. It shares the host kernel.
+> Order Dockerfile steps from rarely to often changed, so the cache survives: copy the manifest, install, then copy the source.
+> Multi-stage builds leave compilers out of the final image. Distroless images have no shell, so debug with an ephemeral container.
+~ Docker: Multi-stage builds | https://docs.docker.com/build/building/multi-stage/
+? 1 | How is a container different from a virtual machine?
+* Containers share the host {kernel}; a VM runs its own {OS|operating system|kernel}
+* Isolation comes from {namespaces} and limits from {cgroups}
+* Containers start in {seconds|milliseconds} and are {smaller|lighter}
+* VMs isolate more {strongly|strong}
+? 2 | How do you make the image of a Go service small?
+* {Multi-stage} build: compile in one stage, copy the {binary} to the next
+* Go builds a {static} binary with {CGO} disabled
+* {Distroless|scratch} base: no shell or package manager, so a smaller {attack surface}
+* Runs as a {non-root|nonroot} user
+? 2 | How do you keep Docker builds fast?
+* Order layers so {dependencies} install before the {source} is copied
+* Use `.{dockerignore}` to keep the build context small
+* {Cache} mounts, and a shared cache in {CI}
+* Build stages in {parallel} with BuildKit
+? 2 | In Compose, does depends_on wait until the database is ready?
+* By default it waits only for the container to {start}
+* Add a {healthcheck} and `condition: {service_healthy}`
+* The app should still {retry|reconnect}, since the database can go away later
+! What makes ENTRYPOINT different from CMD?
++ CMD is replaced by run arguments, ENTRYPOINT stays
+- ENTRYPOINT runs at build time, CMD at run time
+- CMD can only appear in the final stage
+- ENTRYPOINT is ignored in Kubernetes
+: Together, CMD supplies default arguments to ENTRYPOINT.
+
+@ k8s | Kubernetes and Helm | Delivery | 6 | all
+> Control plane: API server, etcd, scheduler, controller manager. Nodes: kubelet, a container runtime, and usually kube-proxy.
+> You declare the desired state and controllers keep reconciling towards it.
+> Requests decide scheduling; limits decide throttling (CPU) or OOM kill (memory).
+~ K8s: Probes | https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+~ Helm quickstart | https://helm.sh/docs/intro/quickstart/
+? 1 | What happens when you run kubectl apply for a Deployment?
+* The {API server} authenticates, validates and stores it in {etcd}
+* The Deployment controller creates a {ReplicaSet}, which creates {Pods|pod}
+* The {scheduler} picks a node for each Pod
+* The {kubelet} starts the containers and reports status
+? 1 | ClusterIP, NodePort, LoadBalancer and Ingress: what is each for?
+* {ClusterIP}: a stable address {inside|internal} the cluster
+* {NodePort}: opens a port on every {node}
+* {LoadBalancer}: asks the {cloud} for an external one
+* {Ingress}: {HTTP} routing by host and path, needs an ingress {controller}
+? 2 | Liveness, readiness and startup probes: what happens when each fails?
+* Liveness fails: the container is {restarted|restart}
+* Readiness fails: the Pod stops getting {traffic}, with no restart
+* Startup holds the other two back until a {slow} app has {started}
+* Don't check {dependencies|the database} in liveness, or an outage restarts everything
+? 2 | A Pod is in CrashLoopBackOff. How do you debug it?
+* `kubectl {describe} pod` for {events}, exit code and reason
+* `kubectl {logs} --{previous}` for the crashed run
+* Common causes: bad {config|configuration|secret|env}, failing probe, {OOMKilled|memory}, wrong command
+* `kubectl {debug}` for images without a shell
+? 2 | How does a rolling update work, and how do you roll back?
+* A new ReplicaSet scales {up} while the old one scales {down}
+* `{maxSurge}` and `{maxUnavailable}` set the pace, and {readiness} gates each step
+* `kubectl rollout {undo}` returns to the last revision
+* Zero downtime also needs {graceful shutdown|SIGTERM} and {backward-compatible|backward compatible} database changes
+? 2 | How does the Horizontal Pod Autoscaler decide?
+* It compares a {metric|cpu} with its {target}: desired = current × actual / target
+* CPU targets are a percentage of the {request|requests}, so those must be set
+* It can use {custom} metrics such as queue length
+* It needs the {metrics server|metrics-server}
+? 1 | Explain Kubernetes to someone non-technical.
+* Use one everyday {comparison|analogy|restaurant|kitchen}, one idea at a time
+* You say what you {want|desired}, and it keeps things {that way|running}
+* It {replaces} what breaks and adds more when {busy|demand}
+* Finish with why it {matters|helps} to the listener
+? 2 | What does Helm add?
+* {Templates|templating} with {values} per environment
+* A {release} with history, so you can {upgrade} and {rollback|roll back}
+* {Packages|charts|chart} to share and version
+* Limits: templating {YAML} as text gets messy; {Kustomize} is the alternative
+! Are Kubernetes Secrets encrypted by default?
++ No, they are base64-encoded unless encryption at rest is set up
+- Yes, with a key kept in the control plane
+- Yes, but only for the TLS secret type
+- No, they are stored as plain files on each node
+: Restrict access with RBAC, turn on encryption at rest, or use an external manager.
+! A container passes its memory limit. Kubernetes:
++ Kills it as OOMKilled
+- Slows it down until usage drops
+- Moves the Pod to a larger node
+- Raises the limit up to the node size
+: CPU is throttled. Memory can't be, so the process is killed.
+! Which object suits a database that needs a stable name and its own disk per replica?
++ StatefulSet
+- Deployment
+- DaemonSet
+- ReplicaSet
+: DaemonSet runs one Pod per node, for example a log agent.
+
+@ cicd | CI/CD: Jenkins and GitHub Actions | Delivery | 7 | all
+> Continuous delivery keeps every change releasable, with a manual step. Continuous deployment releases it automatically.
+> Build the artifact once and promote the same one through environments.
+~ Jenkins: Pipeline | https://www.jenkins.io/doc/book/pipeline/
+~ GitHub Actions docs | https://docs.github.com/en/actions
+? 1 | What is the difference between continuous integration, delivery and deployment?
+* Integration: merge {small|often|frequently} changes, each {built|build} and {tested|test}
+* Delivery: every good build is {ready|releasable} to release, with a {manual} approval
+* Deployment: it goes to {production} {automatically}
+? 2 | Describe a good CI pipeline for a backend service.
+* {Lint} and unit tests, with the {race} detector for Go
+* {Integration} tests with real {Redis} or {RabbitMQ} ({Testcontainers|service container})
+* {Matrix} builds for several services or versions, in {parallel}
+* Image build, {gitleaks|secret scan}, and {tagged|tag} releases to {GHCR}
+? 2 | A pipeline that passed yesterday fails today. How do you troubleshoot it?
+* Read the {first} error, not the last
+* Ask what {changed}: code, {dependencies|dependency}, base image, agent, credentials
+* {Reproduce} it locally in the same {container|image}
+* Decide whether it is {flaky} or real; fix the cause instead of {rerunning|re-running}
+? 2 | Jenkins or GitHub Actions?
+* Jenkins: {self-hosted}, very {flexible|plugins}, but you {maintain|patch} it
+* Actions: {managed|hosted}, close to the {repo|repository|pull requests}, a {marketplace} of actions
+* Jenkins suits on-premises networks and {complex|legacy} builds
+* {Pin} third-party actions by commit {SHA}
+? 2 | What are Jenkins shared libraries and multibranch pipelines for?
+* Shared libraries keep common pipeline {code|steps} in one {versioned|repository} place
+* Multibranch creates a job for each {branch} or {pull request} with a {Jenkinsfile}
+* Together, every service's pipeline stays {short|small} and a fix reaches {all|every} of them
+? 3 | Compare rolling, blue-green and canary deployments.
+* Rolling: replace instances {gradually}, with both versions running
+* Blue-green: two {environments}, {switch} traffic, instant {rollback|roll back}, double cost
+* Canary: a small {percentage|share} first, watch {metrics}, then expand
+* All need {backward-compatible|backward compatible|compatible} data changes
+! In a declarative Jenkinsfile, clean-up that must always run goes in:
++ post { always }
+- the last stage
+- environment
+- options
+: `post` also has success, failure and unstable.
+! Why build the artifact once and promote it?
++ You release exactly what you tested
+- It makes the unit tests run faster
+- It removes the need for staging
+- It avoids storing artifacts
+: Rebuilding per environment can pick up different dependencies.
+
+@ aws | AWS basics | Delivery | 6 | all
+> ECR stores images. ECS runs containers the AWS way, EKS is managed Kubernetes, Fargate removes the servers from both.
+> Give workloads IAM roles, never long-lived access keys.
+~ AWS Skill Builder | https://skillbuilder.aws/
+? 1 | ECS, EKS, Fargate or Lambda for a small Go API?
+* {Lambda} for spiky or rare traffic; {cold starts|cold start} and a {15}-minute limit
+* {ECS} on {Fargate} for a steady container with little to operate
+* {EKS} when you already need {Kubernetes} and its ecosystem
+* Compare {cost}, team {skills|knowledge} and traffic
+? 1 | What is the shared responsibility model?
+* AWS secures the cloud {itself|infrastructure|hardware}
+* You secure what is {in} it: {data}, {IAM|access}, configuration
+* The line moves with the service: more is yours on {EC2} than on {Lambda|managed}
+? 2 | How should a container on AWS get its database password?
+* Store it in {Secrets Manager} or {Parameter Store}
+* Give the task an {IAM role|role} with {least privilege}
+* Inject at {runtime|start}, never in the {image} or Git
+* {Rotate|rotation} it
+? 2 | Security group or network ACL?
+* Security group: on the {instance|resource|interface}, {stateful}, allow rules only
+* Network ACL: on the {subnet}, {stateless}, allow and {deny}
+* Use security groups first and refer to {other groups|groups} instead of IPs
+! CloudWatch, CloudTrail and X-Ray are for, in order:
++ Metrics and logs, API audit, request tracing
+- API audit, metrics and logs, request tracing
+- Request tracing, API audit, metrics and logs
+- Metrics and logs, request tracing, API audit
+: CloudTrail answers "who did what".
+! Cheapest compute for a batch job that can be interrupted?
++ Spot Instances
+- On-Demand Instances
+- Dedicated Hosts
+- Reserved Instances
+: Spot capacity can be reclaimed with two minutes' notice.
+
+@ observability | Observability | Delivery | 6 | go,java
+> Metrics tell you that something is wrong, traces where, logs why.
+> RED for services: rate, errors, duration. USE for resources: utilisation, saturation, errors.
+> Every distinct label set is a time series. Never label with user input, IDs or raw URLs.
+~ Prometheus: Getting started | https://prometheus.io/docs/prometheus/latest/getting_started/
+~ OpenTelemetry docs | https://opentelemetry.io/docs/
+? 1 | Counter, gauge, histogram: when do you use each?
+* {Counter}: only goes {up}; query it with `{rate}`
+* {Gauge}: goes up and {down}, such as queue length
+* {Histogram}: observations in {buckets}, for latency {percentiles|quantiles}
+? 2 | What is cardinality, and how do you control it?
+* Each unique {label} combination is a separate {time series|series}
+* Unbounded values such as {request id|user id|prompts|ids} exhaust Prometheus {memory}
+* Use only values from a {fixed|known|configured} list, such as {route|status code|status codes} names
+* A {test} can send an unknown value and check that it never appears in /metrics
+? 2 | Why look at p95 and p99 instead of the average?
+* An average {hides} slow requests
+* p99 is what 1 in {100} requests exceeds, and busy users meet it {often}
+* You can't {average} percentiles across instances; aggregate {histograms|buckets}
+? 2 | How does distributed tracing work?
+* A trace has {spans}, each a timed operation with a {parent}
+* The trace ID travels in {headers|traceparent}, across HTTP and message {headers|brokers}
+* {OpenTelemetry} instruments, and a backend such as {Jaeger|Tempo} shows it
+* {Sampling} keeps the volume down
+? 3 | What would you alert on for a service that handles messages in the background?
+* {Symptoms}: error rate and latency against an {SLO}
+* The number of {dead-lettered|dead-letter|DLQ} messages {increasing|increase|rising}
+* Publish {failures|failed}, and {queue} depth or no {consumers}
+* Each alert needs an {action|runbook}; the rest belong on a {dashboard}
+! Prometheus collects metrics by default by:
++ Scraping HTTP endpoints
+- Receiving pushes from the apps
+- Reading application log files
+- Subscribing to a message broker
+: The Pushgateway is only for short batch jobs.
+
+@ testing | Testing | Delivery | 7 | all
+> Many fast unit tests, fewer integration tests, very few end-to-end tests.
+> Mock what you don't own at the edges. Test the real broker or database with Testcontainers.
+> Coverage shows what isn't tested. It doesn't show that the tests are good.
+~ Practical test pyramid | https://martinfowler.com/articles/practical-test-pyramid.html
+~ Pact docs | https://docs.pact.io/
+? 1 | How would you raise low test coverage, and is a high number the right goal?
+* Say how you {choose|prioritise|prioritize} what to cover: {risk}, change frequency, past bugs
+* Name the {techniques|mocks|mock}: mock services, fakes, {table-driven} tests
+* Explain what it {enables|allows}: safer {refactoring|changes|releases}
+* Admit the {limit|limits}: coverage isn't {quality}; mention assertions or a {bug} it caught
+? 2 | Why use Testcontainers rather than mocks or an in-memory broker?
+* Mocks can't catch {topology|configuration|wrong} mistakes: DLX arguments, {routing keys|routing}, headers
+* It runs the {real} broker or database in {Docker}
+* Slower, so keep a {few} and run them in {CI}
+? 2 | What is deterministic replay, and why does it matter for regression tests?
+* {Record} real input once and feed it back in the {same order|same} with controlled {time|timing|clock}
+* The same input must give the {same} output, so a difference is a real {regression|change|bug}
+* Remove sources of {randomness|nondeterminism|non-determinism}: clock, random seeds, {concurrency|goroutine|map} order
+* Check the recording's {integrity|checksum|hash}
+? 2 | How do you deal with a flaky test?
+* {Reproduce} it by running it many times, with the {race} detector
+* Usual causes: {timing|sleep}, shared {state}, order, network
+* Wait for a {condition} instead of sleeping, and inject the {clock}
+* {Quarantine} it with an owner; don't just {retry}
+? 2 | What is consumer-driven contract testing?
+* The {consumer} records what it {expects|needs} from the provider
+* The {provider} verifies that contract in its own {CI|pipeline}
+* It catches breaking {API} changes without full {end-to-end|e2e} tests
+* {Pact} is the usual tool
+? 2 | How do you load test, and what makes the result believable?
+* Define the {goal|threshold|SLO} and a realistic {workload|traffic}
+* Use {k6} with a ramp and steady state; report {percentiles|p95} and {errors|error rate}
+* State the {machine|hardware|environment}, and what shared the CPU
+* Say what it doesn't {show|prove}, such as a high rate made up mostly of {rejected|failed} requests
+! Which test double returns canned answers without checking how it was called?
++ Stub
+- Mock
+- Spy
+- Contract
+: A mock verifies interactions, a spy records them.
+
+@ security | Web security | Delivery | - | java,go,fullstack
+> Encode output against XSS, use parameters against SQL injection, SameSite cookies and tokens against CSRF.
+> Hash passwords with Argon2id, scrypt or bcrypt. Compare secrets in constant time.
+~ OWASP Top 10 | https://owasp.org/www-project-top-ten/
+? 1 | How do XSS and CSRF differ, and how do you stop each?
+* XSS runs the attacker's {script} in your page; {encode|escape|sanitise|sanitize} output and set a {CSP|content security policy}
+* CSRF makes the browser send a request with the user's {cookies|cookie}
+* Stop CSRF with a {token} and {SameSite} cookies
+* An app that shows HTML emails can sanitise them with {DOMPurify}
+? 2 | Why store the session in an HTTP-only cookie instead of localStorage?
+* {JavaScript|scripts} can't read it, so {XSS} can't steal the token
+* Add {Secure} and {SameSite}
+* Cookies are sent automatically, so you need {CSRF} protection
+* XSS can still {act|make requests} as the user while the page is open
+? 2 | Explain the OAuth 2.0 authorization code flow with PKCE.
+* The app sends the user to the {provider|authorization server} with a code {challenge}
+* The user signs in and {consents|consent}; the app gets a short-lived {code}
+* The app exchanges the code and {verifier} for {tokens|access token}
+* PKCE stops a stolen {code} being used; {state} protects against CSRF
+? 2 | How do you keep secrets out of a repository?
+* {Environment variables|env} or a {secret manager|vault}, and a committed {.env.example|example}
+* Scan with {gitleaks} in CI, including the {history}
+* If one leaks, {rotate|revoke} it first; deleting the commit isn't enough
+! Why compare API keys in constant time?
++ To stop timing from revealing how much matched
+- To make authentication faster under load
+- To stop the same key being used twice
+- To avoid logging the key by accident
+: A normal comparison stops at the first wrong character, so its timing gives hints.
+
+@ gitlinux | Git, Linux and Agile | Delivery | - | all
+> Rebase rewrites commits: fine on your own branch, not on a shared one.
+> Be ready for process questions with real examples from your own teams.
+? 1 | Merge or rebase?
+* Merge keeps the {history} as it happened, with a {merge commit}
+* Rebase {rewrites|replays} commits for a {linear} history
+* Never rebase a {shared|public} branch
+* Many teams {squash} pull requests
+? 1 | A Linux server is slow. What do you check first?
+* {top|htop} for CPU, load and memory; `{free}` for swap
+* `{df}` for a full disk and `{iostat}` for disk waits
+* `{ss|netstat}` for connections, and `{journalctl|logs}` for errors
+* Ask what {changed} and when it began
+? 2 | What does a Scrum Master do, and how do you know a team is improving?
+* The role: {planning}, stand-ups, {retrospectives|retro}, removing {blockers|impediments}
+* Give one {problem} a team had and what was {tried|changed}
+* Say how success was {defined|measured}, not only that sprints were finished
+* Full completion every sprint can mean {under-committing|undercommitting|small commitments}
+! You committed to the wrong branch and haven't pushed. Which moves only the last commit?
++ cherry-pick it to the right branch, then reset the wrong one
+- Revert it on both of the branches
+- Delete the branch and clone again
+- Run git clean on the wrong branch
+: `git reflog` can recover it if something goes wrong.
+
+@ fetest | Frontend testing | Delivery | - | fullstack
+> Test what the user sees and does, not how the component works inside.
+> Jest runs unit and component tests in Node with a simulated page. Playwright drives real browsers.
+> Have one real test of each kind ready to describe.
+~ Testing Library: guiding principles | https://testing-library.com/docs/guiding-principles
+~ Playwright: best practices | https://playwright.dev/docs/best-practices
+? 1 | What do you test with Jest, and what with Playwright?
+* Jest: {functions|logic} and single {components|component}, fast and in large numbers
+* Playwright: whole user {journeys|journey|flows|flow} in a real {browser}
+* Keep Playwright tests {few}, for the most {important|critical} tasks, because they are slower
+* For an email app: {parsing|scoring|validation} rules in Jest, and {opening|replying|sending} in Playwright
+? 2 | How do you find elements in a test so that it doesn't break on every change?
+* By {role} and accessible {name}, as a user would
+* By {label} for form fields
+* By a {test id|data-testid|testid} only when nothing else fits
+* Avoid CSS {classes|class|selectors} and page {structure|position}
+? 2 | How do you test a component that fetches data?
+* Fake the {network|api|server}, not your own code, for example with {MSW|mock service worker}
+* Cover the {loading}, success, {error} and empty states
+* {Wait|await|findBy} for the text to appear, with no fixed sleep
+* Start every test with a clean {cache|query client}, so tests stay {independent|isolated}
+? 2 | How do you test a feature that calls an LLM?
+* {Mock|fake|stub} the model in normal tests, with a {fixed|canned} reply
+* Try bad replies too: {invalid|broken|malformed} JSON, timeouts and {rate limits|rate limit|429}
+* Check the {prompt|request} you send and how you {parse|validate} what comes back
+* Measure real {quality} separately with {evals|evaluation|eval}, not in every build
+? 2 | What are snapshot tests good for, and what is the risk?
+* They catch {unexpected|accidental|unintended} changes in the output
+* Large ones get {updated|accepted|approved} without anyone {reading|reviewing|looking}
+* Keep them {small}, or {assert|check} only what you care about
+* {Visual|screenshot} comparison finds {layout|styling|css} problems that markup can't show
+? 2 | A Playwright test passes on your laptop and fails in CI. What do you do?
+* Open the {trace}, {screenshot|video} and logs from the failed run
+* Suspect {timing|slower}, shared {data|state} or a different {screen size|viewport|environment}
+* Use {auto-waiting|web-first|expect} checks, never a fixed {sleep|delay}
+* Run it {many times|repeatedly|repeat} to prove the fix
+! Which Testing Library query should you try first?
++ getByRole
+- getByTestId
+- getByText
+- getByTitle
+: It finds elements the way a screen reader does, so it also catches missing roles and names.

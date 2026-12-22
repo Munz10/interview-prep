@@ -1,0 +1,143 @@
+@ project | A project you built | Your work | 8 | all
+^ Replace this with your own 30 seconds: what the project does, who it is for, the hardest part, and one result with a number.
+% Every number on your CV or in your README: know how it was measured, on what machine and with what data.
+% Read your own code again before the interview. You can be asked about any line in a public repository.
+% Look for placeholders, broken links and setup steps that no longer work in the README.
+> Interviewers go deepest here, so prepare one or two projects well instead of five lightly.
+> Be able to draw the main parts and the path of one request in two minutes.
+> Add a topic for each of your own projects. The README shows how, and how to keep them out of Git.
+? 1 | Walk me through a project you are proud of.
+* The {problem}, and the {users|people|customers} who had it
+* What you {built|made}, in one or two sentences
+* Your part, separate from the {team|others}
+* The {result}, with a {number|measurement|metric} if there is one
+? 2 | Draw the architecture. What happens when a user does the main action?
+* Name the main {components|parts|services}, and why they are {separate|split}
+* Follow one {request} from start to finish
+* Say where the data is {stored|saved}, and in which {database|format|file}
+* Point out what can {fail|break}, and what happens {then|next}
+? 2 | Why did you choose these technologies?
+* Start from the {requirement|requirements|need|needs}, not from the tool
+* Name an {alternative|alternatives} you {considered|compared|rejected}
+* Give a {downside|trade-off|drawback} of what you chose
+* It is fine to say you wanted to {learn} it, if that is {true|honest}
+? 2 | What was the hardest bug or problem, and how did you solve it?
+* The {symptom|symptoms}, and why it was hard to {reproduce|find}
+* How you {narrowed|isolated|traced} it down, with {logs|a debugger|measurements|tests}
+* The {cause|root cause} and the {fix}
+* The {test} or check that stops it coming {back|again}
+? 3 | What breaks first if it gets 100 times more users?
+* The first {bottleneck|limit}, from {measurement|measurements|a load test} and not a guess
+* The {smallest|simplest} change that would help
+* What that change {costs|complicates|cost}
+* What you would {leave|keep} as it is
+? 2 | What would you do differently if you started again?
+* One real {decision|choice} that you {regret|would change}
+* What you {know|learned} now that you didn't {then|before}
+* Why it was {reasonable|sensible} at the time
+
+@ job | Your current or last job | Your work | 8 | all
+^ Replace this with your own 30 seconds: what the company does in plain words, your part in it, and one thing that got better because of you.
+% Check what you may talk about. Leave out customer names, unreleased products, internal details and code.
+% Check that the dates and job titles match on your CV, on LinkedIn and in what you say.
+> No job yet? Use an internship, a group project or volunteer work.
+? 1 | What does your team do, and what is your part in it?
+* The {product|service} in {plain|simple} words, and who {uses} it
+* The parts you {own|work on|maintain}
+* Why it {matters|is important} to the {business|company|users|customers}
+? 2 | Tell me about a change you made that had a clear effect.
+* How things were {before}, with a {number|measurement} if you can
+* What you {changed|did}, and {why}
+* How things were {after|afterwards}, and how you {measured|checked} it
+* Who else {helped|worked} on it
+? 2 | How do you work safely in a large old codebase?
+* {Understand|read|trace} the flow first, and ask people who know it
+* Add {tests} around the behaviour before {changing} it
+* Make {small} changes and keep {compatibility}
+* Leave notes or {documentation}
+? 2 | How do you run a technical spike?
+* A clear {question} and a {time box|time-box|timebox}
+* The {smallest|minimal} code that answers it
+* Compare {options|alternatives} and write a {recommendation}
+* {Throw away|discard} the code
+
+@ behavioural | Behavioural questions | Your work | 8 | all
+> STAR: situation (short), task, action (most of the time, say "I"), result (a number if you can). Then what you learned.
+> Prepare 6 to 8 stories and reuse them. Write yours in the Stories tab.
+> Two minutes per answer. Practise out loud.
+? 1 | Tell me about yourself.
+* {Now}: your current {role|job|studies} and what you work on
+* {Before}: the {experience} that fits this job best
+* {Outside|also}: one {project|interest} that shows how you work
+* Why {this role|this company}, in one sentence; about {90 seconds|two minutes|a minute} in all
+? 1 | Why do you want to leave your current job?
+* A true reason that points {towards|forward} the new role, not a {complaint|criticism}
+* What you've {delivered|achieved} there already
+* What this role {offers|has} that yours doesn't
+? 1 | There is a gap on your CV. What did you do in that time?
+* A {short|brief}, true answer without apology
+* What you {learned|built|worked on}
+* Bring it back to {now|today|the role}
+? 2 | Tell me about a disagreement with a colleague.
+* The {issue}, described {fairly} from both sides
+* You {listened|asked} and used {data|evidence|a spike}
+* The {decision}, and that you {committed|supported} it
+* The {relationship} afterwards
+? 2 | Tell me about a mistake you made.
+* A {real} mistake with real {consequences|impact}
+* You {told|reported|owned} it early
+* The {fix}
+* What you {changed} so it can't {repeat|happen again}
+? 2 | Tell me about a time you had to learn something quickly.
+* What and {why}, with the {deadline|time limit}
+* {How} you learned: docs, a small {prototype|spike}, asking
+* What you {delivered}
+? 2 | How do you help less experienced people?
+* A specific {student|person|colleague} and situation, without names
+* You {asked|guided} questions rather than giving the {answer}
+* The {change|improvement} you saw
+* What it {taught} you about {explaining|feedback}
+? 1 | What questions do you have for us?
+* What {success} looks like in the first {months|90 days|six months}
+* How the team {releases|deploys|ships} and handles {incidents|on-call}
+* The biggest {challenge|problem} right now
+* What the interviewer {likes|enjoys} about it
+
+@ fde | Forward Deployed Engineer | Your work | - | fde
+> The role mixes engineering, consulting and delivery at the customer's side. They test how you handle vague problems as much as code.
+> Read about the company's product and its customers first, and say how your experience fits.
+? 1 | Why do you want a Forward Deployed Engineer role?
+* You like working close to {users|customers} and seeing the {impact|result}
+* You enjoy {vague|unclear|open} problems, and turning them into something that {works|runs}
+* One {example} of when you worked with the people who used your {software|code}
+? 2 | A customer says "we want AI in our support process". What do you do in the first two weeks?
+* {Ask|discovery|interview} people who do the work and {watch|observe} it
+* Find one {costly|frequent|painful} step with {data} and a measurable {metric|goal}
+* Build a thin {prototype} on their real {data}
+* Agree on {success} criteria, {risks|risk} and who {owns} it afterwards
+? 2 | You must connect a customer's old system to your product. How do you start?
+* {Map} the {data|entities}, users and {integrations|dependencies} on both sides
+* Decide which system {owns} each {entity|record|data}
+* Start with {APIs|API|events} and an {anti-corruption} layer; move step by step ({strangler})
+* Plan {migration}, {rollback}, {security|identity|single sign-on} and customer {communication}
+? 2 | A customer asks for something you think is wrong. How do you handle it?
+* Find the {need|problem|goal} behind the request
+* Explain the {risk|trade-off|consequences} in {their|business} terms
+* Offer an {alternative} and a small {test|trial}
+* It's their {decision}, within {security|safety|legal} limits; {write|document} it down
+? 2 | The demo breaks in front of a customer. What do you do?
+* Stay {calm} and {say|acknowledge} what happened
+* Switch to a {backup|recording} or another part
+* Say {when} you will follow up, and {do|deliver} it
+* Afterwards find the {cause} and {rehearse|prepare} better
+? 2 | Explain RAG to an operations manager.
+* Like giving the assistant your {manuals|documents|handbook} to {look up|read} before answering
+* It shows {where|sources} each answer comes from
+* It can still be {wrong}, so people {check|verify} important ones
+* Tie it to {their|an actual} task, and avoid {jargon}
+! A customer wants a feature fast, and a quick fix would add debt. The best first reply:
++ Offer the quick version with its limits and a plan to replace it
+- Refuse until the full solution can be built
+- Ship the quick version and mention the debt later
+- Ask your manager to decide for the customer
+: State the trade-off openly and let them choose.

@@ -1,0 +1,191 @@
+@ sql | SQL and PostgreSQL | Data | 5 | java,go,fullstack
+> Logical order: FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, LIMIT.
+> A composite index (a, b) serves filters on a, or a and b, but usually not b alone.
+> `EXPLAIN ANALYZE` runs the query and shows estimated against actual rows. A big gap points to stale statistics.
+> Default isolation in PostgreSQL and Oracle is Read Committed. PostgreSQL's Repeatable Read is a snapshot, so it also stops phantoms.
+~ Use The Index, Luke | https://use-the-index-luke.com/
+~ PostgreSQL: Using EXPLAIN | https://www.postgresql.org/docs/current/using-explain.html
+? 1 | What do window functions do that GROUP BY can't?
+* They compute over related rows but {keep|preserve} every row
+* `OVER ({PARTITION BY} … {ORDER BY} …)` sets the group and order
+* Uses: {running total|running totals}, {ranking|row_number|rank}, comparing with the previous row via {LAG}
+* To filter on one, wrap it in a {subquery|CTE}
+? 2 | How does a B-tree index speed up a query, and when is it not used?
+* It keeps keys {sorted} in a balanced tree, so finding a range is {logarithmic|O(log n)|log n}
+* Not used when the query returns a {large} share of rows, or the table is {small}
+* Nor when a {function} or cast wraps the column, or `LIKE` starts with a {wildcard|%}
+* Each index costs {write|writes|insert} time and storage
+? 2 | A query is slow in production. Walk me through what you do.
+* Get the real query and parameters, and run {EXPLAIN ANALYZE|explain|execution plan}
+* Look for full {scans|scan|seq scan}, bad row {estimates}, expensive {sorts|joins} and nested loops
+* Add or change an {index}, rewrite the query, or select {fewer} columns and rows
+* Refresh {statistics}, check {locks|blocking}, and {measure|compare} before and after
+? 2 | Explain the isolation levels and the problem each one prevents.
+* Read Committed stops {dirty reads|dirty}
+* Repeatable Read also stops {non-repeatable|nonrepeatable} reads
+* Serializable also stops {phantoms|phantom} and {write skew}
+* Higher levels cost {concurrency|throughput} and need {retries|retry} on serialization errors
+? 2 | Optimistic or pessimistic locking?
+* Pessimistic locks the row first with `{SELECT FOR UPDATE|for update}`; good for {high} contention
+* Optimistic checks a {version} column on update and {fails|retries|retry} if it changed
+* Optimistic suits {low} contention and long user {edits|think time}
+* In JPA it is the `@{Version}` annotation
+? 3 | What is MVCC and what does it cost PostgreSQL?
+* Each update writes a {new version|new row version|new tuple}, so {readers} don't block {writers}
+* Each transaction sees a {snapshot}
+* Old versions become {dead tuples|dead|bloat} that {VACUUM} removes
+* Long transactions {block|prevent|hold back} that clean-up
+! Which filter can't use an ordinary index on `email`?
++ WHERE LOWER(email) = 'a@b.com'
+- WHERE email = 'a@b.com'
+- WHERE email LIKE 'a%' with a C collation
+- WHERE email IN ('a@b.com', 'c@d.com')
+: The function hides the column. Create an expression index on LOWER(email).
+! What does HAVING filter?
++ Groups, after aggregation
+- Rows, before grouping
+- Columns, after selection
+- Partitions of a window
+: WHERE filters rows before grouping.
+! An index on (tenant_id, created_at) helps least with:
++ WHERE created_at > '2026-01-01'
+- WHERE tenant_id = 5
+- WHERE tenant_id = 5 AND created_at > '2026-01-01'
+- WHERE tenant_id = 5 ORDER BY created_at
+: The leading column is missing.
+
+@ oracle | Oracle and PL/SQL | Data | 5 | java
+> Every SQL statement inside a PL/SQL loop costs a context switch. Use set-based SQL, or BULK COLLECT and FORALL.
+> Packages group a public specification and a private body, keep session state and reduce recompilation.
+> In Oracle an empty string is NULL.
+~ Oracle PL/SQL docs | https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/
+? 1 | What is the difference between a procedure, a function and a package?
+* A procedure performs an {action} and returns values through {OUT} parameters
+* A function {returns} a value and can be used in {SQL}
+* A package groups both, with a {specification|spec} and a {body}
+* Packages allow {private} code, {overloading} and session state
+? 2 | How do you make slow PL/SQL that processes many rows faster?
+* Replace row-by-row loops with a single {set-based|SQL} statement if possible
+* Otherwise `{BULK COLLECT}` with a {LIMIT}, and `{FORALL}` for writes
+* This cuts {context switches|context switching} between the SQL and PL/SQL engines
+* Check the {execution plan|plan} and use {bind variables|bind} to avoid hard parsing
+? 2 | Tell me about a time you made a slow API or query faster. What did you change, and how did you measure it?
+* State the {baseline|before} and how it was {measured}: tool, environment, percentile or average
+* Name the {bottleneck|cause} and how you {found} it, such as an execution plan or a trace
+* Describe the change: {query}, {index}, fewer {round trips|calls} or a refactor
+* Give the {after|result} number, and how you made sure nothing {regressed|broke}
+? 2 | How does exception handling work in PL/SQL?
+* An `{EXCEPTION}` section handles named errors such as {NO_DATA_FOUND}
+* Declare your own and `{RAISE}` them, or use {RAISE_APPLICATION_ERROR}
+* `WHEN OTHERS` without a re-raise {hides|swallows} bugs
+* Log with an {autonomous} transaction so the log survives a {rollback}
+? 2 | What differences would you watch for when moving from Oracle to PostgreSQL?
+* Oracle treats an {empty string} as {NULL}
+* {PL/SQL} packages have no direct equivalent in {PL/pgSQL|plpgsql}; schemas stand in
+* Oracle keeps old versions in {undo}; PostgreSQL keeps them in the table and needs {vacuum}
+* Different types and functions: {NUMBER}, {SYSDATE}, NVL and COALESCE, {DUAL}
+! What does BULK COLLECT without a LIMIT risk?
++ Using a lot of session memory
+- Losing rows on commit
+- Locking the whole table
+- Skipping duplicate rows
+: It loads every row into PGA memory at once.
+! In Oracle, `WHERE name = ''` returns:
++ No rows
+- Rows with empty names
+- Rows with NULL names
+- All rows in the table
+: '' is NULL, and nothing equals NULL. Use IS NULL.
+
+@ mongo | MongoDB | Data | 5 | fullstack
+> Model for your queries: embed what is read together, reference what grows without limit or is shared.
+> A document is limited to 16 MB. Single-document writes are atomic; multi-document transactions exist but cost more.
+> Compound indexes follow ESR: equality, sort, range.
+~ MongoDB: Data modeling | https://www.mongodb.com/docs/manual/data-modeling/
+? 1 | Embed or reference: how do you decide?
+* Embed data that is {read together|together} and {bounded|small}
+* Reference data that {grows}, is {shared} or changes on its own
+* Embedding gives one read and {atomic} writes
+* Watch the {16 MB|16mb} limit and {unbounded} arrays
+? 2 | When would you choose MongoDB over PostgreSQL?
+* When the shape {varies|flexible|evolves} and is read as whole {documents}
+* When you need built-in {sharding|horizontal scaling}
+* Not when you have many {relationships|joins} or need strong {constraints|transactions}
+* PostgreSQL's {JSONB} covers many mixed cases
+? 2 | How does the aggregation pipeline work?
+* Documents flow through {stages} such as `{$match}`, `{$group}`, `$project`
+* Put `$match` {first|early} so it uses an {index} and cuts the data
+* `{$lookup}` does a left outer join
+! Which order suits an index for `find({status, age > 30}).sort({name})`?
++ status, name, age
+- age, name, status
+- name, age, status
+- status, age, name
+: Equality, sort, range: the sort is then served by the index.
+! CAP says that during a network partition a distributed store must:
++ Give up either consistency or availability
+- Give up both consistency and latency
+- Give up partition tolerance for a while
+- Give up durability until it recovers
+: Partitions happen, so the real choice is C or A while one lasts.
+? 1 | How is MongoDB different from a relational database?
+* It stores {documents|document} in {collections|collection}, not rows in tables
+* The {schema} is {flexible}, though you can add validation rules
+* Related data is often {embedded|nested} instead of {joined|joins}
+* It still has {indexes|index}, and {transactions|transaction} when you need them
+? 2 | A MongoDB query is slow. What do you check?
+* Run {explain} and look for a {COLLSCAN|collection scan} where you expect an index
+* Compare how many documents were {examined|scanned} and how many {returned}
+* Add a {compound} index that fits the filter and the {sort}
+* Return only the {fields|projection} you need, and {limit} the result
+? 2 | What do write concern and read preference control?
+* Write concern: how many {members|nodes|replicas} must {confirm|acknowledge} a write
+* `{majority}` is safest; a weaker one is faster but can {lose} writes in a failover
+* Read preference: read from the {primary} or from {secondaries|secondary}
+* A secondary can be {behind|stale|lagging}
+? 2 | How does a replica set handle the loss of its primary?
+* The other members hold an {election|elect|vote} and pick a new primary
+* It needs a {majority} of votes, so use an {odd} number of voting members
+* Writes {fail|stop|pause} for a few seconds, so clients should {retry}
+* Writes that hadn't reached a majority can be {rolled back|lost}
+? 3 | How do you choose a shard key?
+* Many {distinct|different|cardinality} values, with none far more {common|popular|frequent} than the rest
+* Avoid one that only {increases|grows}, such as a timestamp, or use a {hashed|hash} key
+* Put it in your common {queries|filters}, so each goes to {one|a single|few} shard
+* Changing it later is {expensive|costly|hard|slow}
+
+@ redis | Redis and caching | Data | 5 | go,java
+> Cache-aside: read the cache, on a miss read the store and fill the cache with a TTL.
+> A Lua script or MULTI runs atomically. Commands run one at a time on the main thread.
+> Decide what happens when Redis is down before it is. Some features can fall back or be skipped, and others must refuse.
+~ Redis docs | https://redis.io/docs/latest/
+? 1 | Explain cache-aside, and how data gets stale.
+* The app reads the {cache}, on a {miss} reads the {database|store}, then fills the cache
+* A {TTL|expiry} limits staleness; {invalidate|delete} the key on writes
+* Races between a write and a refill can leave {stale|old} data
+? 2 | What is a cache stampede and how do you prevent it?
+* A hot key {expires} and many requests hit the {database|store|backend} at once
+* Let one request refill it: a {lock} or {singleflight|single-flight|coalescing}
+* Add {jitter|random} to TTLs, or refresh {early|before expiry}
+? 2 | Why would a rate limiter run INCR and PEXPIRE in a Lua script?
+* The script is {atomic}
+* Run separately, a {crash} between them leaves a counter with no {expiry|ttl}
+* Then the key would be {blocked} forever
+* The script sets the expiry only when there is {none|no expiry}, and returns the {count} and remaining TTL
+? 3 | How would you build a distributed lock with Redis, and what are its limits?
+* `SET key value {NX} {PX|EX}` with a {unique|random} value
+* Release only if the value is {yours|matches}, using a {Lua} script
+* A paused client can outlive the {TTL|expiry}, so two think they hold it
+* Protect the resource with a {fencing} token, or use a store built for {consensus}
+! Which suits "remember event IDs for 24 hours across replicas"?
++ SET id 1 NX EX 86400
+- LPUSH ids id
+- HSET ids id 1
+- PUBLISH ids id
+: NX tells you if it was new, and EX cleans it up.
+! With maxmemory set and policy `noeviction`, a write to a full Redis:
++ Returns an error
+- Evicts the oldest key
+- Blocks until memory frees up
+- Is written to disk only
+: Choose an LRU or LFU policy for a pure cache.
