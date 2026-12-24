@@ -50,7 +50,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 
 `PUT` and `POST` need the header `X-Prep: 1`.
 
-`state` has: `q` (question ID to `{score, gap, due, last, first, n, missed}`; `first` is the date first answered), `code`, `stories`, `mocks`, `days` (answers per date), `fixed` (ticked CV points) and `settings` (`week` is the study plan week chosen on Today). New top-level keys must also go in `EMPTY` in `store.js`.
+`state` has: `q` (question ID to `{score, gap, due, last, first, n, missed}`; `first` is the date first answered), `skipped` (question IDs skipped and not answered since), `code`, `stories`, `mocks`, `days` (answers per date), `fixed` (ticked CV points) and `settings` (`week` is the study plan week chosen on Today). New top-level keys must also go in `EMPTY` in `store.js`.
 
 ## Question format
 
@@ -70,7 +70,7 @@ The first character of each line in `content/*.txt` sets its type:
 - Braces are only for terms, so don't use them for code inside a `*` line.
 - A point is ticked when at least half its terms, and at least two if it has more than one, appear in one or two neighbouring sentences. A point with one term needed also needs another word of the point in that sentence. A "not" in the answer that the point doesn't have, or the reverse, blocks the tick. `checkPoints` in `parse.js` returns the state and a note. When scoring goes wrong, add the answer to `test/scoring.test.js` first. Add synonyms that people really say.
 - Keep the four options similar in length and shape, so the right one doesn't stand out.
-- `roles` on the `@` line is read but not used yet. Mock line-ups come from `ROLES` in `plan.js`.
+- `roles` on the `@` line is read but not used yet. Mock line-ups come from `ROLES` in `plan.js`. At start, `app.js` leaves out topic IDs in the plan, roles and tasks that no longer exist, so topics can be deleted safely.
 
 ## Scoring
 

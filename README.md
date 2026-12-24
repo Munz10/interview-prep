@@ -24,7 +24,7 @@ It opens http://localhost:4321. Keep the window open while you use it, and press
 |---|---|
 | Today | Follow three daily steps (review, learn, code), and see your weakest topics and a readiness map |
 | Learn | Read short notes, search, and open model answers |
-| Practice | Write answers and get scored against key points |
+| Practice | Write answers and get scored against key points. Skip a question and come back to it later |
 | Code | Solve JavaScript and SQL tasks with tests; write Go, Java and Python against a checklist |
 | Mock interview | Take a timed interview for one of five roles, scored at the end |
 | Your work | Practise talking about your projects and job, and check the points that could catch you out |
@@ -64,6 +64,17 @@ If [Ollama](https://ollama.com) is running with a chat model (for example `ollam
 ## Your progress
 
 Saved in `data/progress.json`, with the previous version in `data/progress.backup.json`. The folder is git-ignored because it holds your answers and stories.
+
+## Use it for a different stack
+
+The app reads its topics from text files, so you can change the stack without changing the code. It comes with Java, Spring, Go, Python, JavaScript, TypeScript, Node.js, React and React Native, plus general topics such as SQL, system design, testing, security and Git.
+
+1. **Remove what you don't need.** In `content/1-languages.txt`, delete a topic from its `@` line down to the next `@` line. The plan, mock interviews and coding tasks leave it out.
+2. **Add your own.** Create a file such as `content/8-dotnet.txt`, using the format in "Add questions" below. Don't start its name with `6-` or `private`: those files are treated as private, so Gemini never scores them.
+3. **Change the plan and roles.** Edit `PLAN` and `ROLES` in `content/plan.js`, and use your topic IDs. A new topic appears in Learn and Practice straight away, but in the plan and mock interviews only after this step.
+4. **Add coding tasks** in `content/challenges.js`. JavaScript and SQL tasks run with tests. Tasks in any other language use a checklist.
+
+If you have Node.js, `npm test` lists any topic ID in the plan, roles or tasks that no longer exists.
 
 ## Make it yours
 

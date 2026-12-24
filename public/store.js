@@ -1,6 +1,6 @@
 // Progress lives in data/progress.json, saved through the local server.
 
-const EMPTY = { q: {}, code: {}, stories: {}, mocks: [], days: {}, fixed: {}, settings: { model: '' } };
+const EMPTY = { q: {}, skipped: {}, code: {}, stories: {}, mocks: [], days: {}, fixed: {}, settings: { model: '' } };
 export let state = structuredClone(EMPTY);
 let rev = 0, timer = null, dirty = false, blocked = false, failing = false, onProblem = () => {};
 
@@ -63,8 +63,8 @@ export const today = (offset = 0) => {
 
 // Good answers come back after 3, 8, 20, 50 days. Partial ones after 2, weak ones tomorrow.
 // The gap only grows when the question was due, so repeating it early doesn't push it far away.
-export function nextReview(q, score) {
-  const old = state.q[q.id];
+// `old` is the result before this answer, or null if there is none.
+export function nextReview(q, score, old = state.q[q.id]) {
   if (score < 0.5) return { gap: 1, why: 'you scored under 50%' };
   if (score < 0.8) return { gap: 2, why: 'you scored 50 to 79%' };
   if (!(old?.score >= 0.8)) return { gap: 3, why: 'you scored 80% or more' };
@@ -77,6 +77,7 @@ export function record(q, score, missed = []) {
   const old = state.q[q.id];
   const { gap } = nextReview(q, score);
   state.q[q.id] = { score, gap, due: today(gap), last: today(), first: old ? old.first : today(), n: (old?.n ?? 0) + 1, missed };
+  delete state.skipped[q.id];
   const date = today();
   state.days[date] = (state.days[date] ?? 0) + 1;
   save();

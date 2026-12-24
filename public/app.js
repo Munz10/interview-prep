@@ -1,12 +1,13 @@
 import { parseContent, checkPoints } from './parse.js';
 import { state, load, save, record, nextReview, isDue, strength, today, replaceState } from './store.js';
 import { runJs, runSql, tableRows } from './runner.js';
-import { CHALLENGES, SQL_TABLES } from '/content/challenges.js';
-import { PLAN, STORIES, ROLES } from '/content/plan.js';
+import { CHALLENGES as ALL_TASKS, SQL_TABLES } from '/content/challenges.js';
+import { PLAN as FULL_PLAN, STORIES, ROLES as ALL_ROLES } from '/content/plan.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const main = $('#main');
 let topics = [], byId = {}, questions = [], models = [], hasGemini = false, aiReady;
+let PLAN = [], ROLES = {}, CHALLENGES = [];  // without the parts for topics that were removed
 let cleanup = () => {};      // stops timers when leaving a page
 let unsaved = () => false;   // true when leaving the page would lose answers
 let shownHash = location.hash;
@@ -20,7 +21,7 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const shuffle = list => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const band = s => (s.done === 0 ? 'none' : s.ready >= 0.75 ? 'strong' : s.ready >= 0.4 ? 'mid' : 'weak');
 const day = d => new Date(`${d}T00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
-const reviewText = (q, score) => { const { gap, why } = nextReview(q, score); return `This question comes back ${gap === 1 ? 'tomorrow' : `in ${gap} days`}, because ${why}.`; };
+const reviewText = (q, score, old) => { const { gap, why } = nextReview(q, score, old); return `This question comes back ${gap === 1 ? 'tomorrow' : `in ${gap} days`}, because ${why}.`; };
 const LEVELS = { 1: 'Basic', 2: 'Intermediate', 3: 'Hard' };
 
 function toast(msg, sticky = false) {
@@ -207,7 +208,7 @@ function helpPage() {
     <section><h2>What each page is for</h2><ul class="rows stacked">${[
       ['learn', 'Learn', 'Read notes and model answers. Nothing is scored here.'],
       ['practice', 'Practice', 'Answer questions and get a score. This is what changes your readiness.'],
-      ['code', 'Code', 'Solve small coding tasks. JavaScript and SQL are tested for you. Go, Java and Python use a checklist.'],
+      ['code', 'Code', 'Solve small coding tasks. JavaScript and SQL are tested for you. Other languages use a checklist.'],
       ['mock', 'Mock interview', 'Answer timed questions for one role, then score yourself at the end.'],
       ['work', 'Your work', 'Prepare to talk about your jobs and projects, and check the points that could catch you out.'],
       ['stories', 'Stories', 'Write your answers to "Tell me about a time when" questions.'],
@@ -220,7 +221,8 @@ function helpPage() {
       <label class="answer">${rich(q.text)}<textarea id="try" rows="3">The hash of the key picks a bucket. Then equals finds the right key in that bucket.</textarea></label>
       <p id="tried" aria-live="polite"></p>
       <ul class="tests" id="ticks"></ul>
-      <p>Both ways can be wrong. When you practise, correct any tick that is wrong. Be honest, because the ticks decide your score. If you save too soon, choose "Back to last answer" on the next page.</p></section>
+      <p>Both ways can be wrong. When you practise, correct any tick that is wrong. Be honest, because the ticks decide your score. If you save too soon, choose "Back to last answer", or its number at the top of the page.</p>
+      <p>Not sure? Choose "Skip for now". Skipping doesn't change your score. At the end of the set you see how many you haven't answered and can go back to them. They also wait on the Practice page until you answer them.</p></section>
     <section><h2>When a question comes back</h2>
       <div class="scroll"><table><thead><tr><th>Your score</th><th>It comes back</th></tr></thead><tbody>
         <tr><td>Under 50%</td><td>Tomorrow</td></tr><tr><td>50 to 79%</td><td>In 2 days</td></tr><tr><td>80% or more</td><td>In 3 days, then 8, 20 and 50</td></tr></tbody></table></div>
@@ -245,28 +247,33 @@ function helpPage() {
 // ----- Practice -----
 function practicePage(arg) {
   if (arg) return startSession(arg);
-  const due = questions.filter(isDue).length;
-  const weak = questions.filter(q => state.q[q.id]?.score < 0.6).length;
-  const fresh = questions.filter(q => !state.q[q.id]).length;
-  const row = (href, title, text, n) => `<li>${n ? `<a href="#/practice/${href}"><strong>${title}</strong><span>${text}</span></a>` : `<div><strong>${title}</strong><span>${text}</span></div>`}<span>${n}</span></li>`;
+  const count = f => questions.filter(f).length;
+  const card = (href, title, text, n) => `<li>${n ? `<a class="card" href="#/practice/${href}">` : '<div class="card empty">'}<b>${n}</b><strong>${title}</strong><span>${text}</span>${n ? '</a>' : '</div>'}</li>`;
   page(`<h1>Practice</h1><p>Write your answer, then compare it with the key points. Your score decides when the question comes back.</p>
-    <ul class="topics">
-      ${row('due', 'Due for review', 'Questions your past scores have scheduled for today', due)}
-      ${row('weak', 'Weak answers', 'Questions you last scored under 60%', weak)}
-      ${row('mixed', 'Ten mixed questions', 'Due first, then new ones from all topics', questions.length)}
-      ${row('new', 'Ten new questions', 'Questions you have not seen', fresh)}
-      ${row('quiz', 'Quick quiz', 'Fifteen multiple-choice questions', questions.filter(q => q.kind === 'choice').length)}
+    ${session ? `<div class="resume"><p><b>You have a set in progress.</b> ${session.items.filter(x => x.status === 'answered').length} of ${session.items.length} answered.</p><a class="btn primary" href="#/practice/resume">Continue</a></div>` : ''}
+    <ul class="cards">
+      ${card('due', 'Due for review', 'Your past scores scheduled these for today', count(isDue))}
+      ${card('skipped', 'Skipped questions', 'You skipped these and have not answered them since', count(q => state.skipped[q.id]))}
+      ${card('weak', 'Weak answers', 'You last scored under 60% on these', count(q => state.q[q.id]?.score < 0.6))}
+      ${card('new', 'New questions', 'Ten at a time, from the ones you have not answered', count(q => !state.q[q.id]))}
+      ${card('mixed', 'Mixed set', 'Ten questions: due first, then new ones', Math.min(10, questions.length))}
+      ${card('quiz', 'Quick quiz', 'Fifteen multiple-choice questions at most', Math.min(15, count(q => q.kind === 'choice')))}
     </ul>
     <h2>One topic</h2>
     <form id="pick" class="inline"><label>Topic<select>${[...new Set(topics.map(t => t.group))].map(g => `<optgroup label="${g}">${topics.filter(t => t.group === g).map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select></label><button class="btn primary">Practise</button></form>`);
   $('#pick').addEventListener('submit', e => { e.preventDefault(); location.hash = `#/practice/${$('select', e.target).value}`; });
 }
 
+// The set being practised. It stays in memory, so leaving the page doesn't lose typed answers.
+let session = null;
+
 function startSession(kind) {
+  if (kind === 'resume' && session) return session.open();
   const fresh = shuffle(questions.filter(q => !state.q[q.id]));
   const due = shuffle(questions.filter(isDue));
   const sets = {
     due: () => due,
+    skipped: () => questions.filter(q => state.skipped[q.id]),
     weak: () => questions.filter(q => state.q[q.id]?.score < 0.6).sort((a, b) => state.q[a.id].score - state.q[b.id].score),
     new: () => fresh.slice(0, 10),
     mixed: () => { const first = [...due, ...fresh]; return (first.length >= 10 ? first : [...first, ...shuffle(questions.filter(q => !first.includes(q)))]).slice(0, 10); },
@@ -274,45 +281,81 @@ function startSession(kind) {
   };
   const list = sets[kind] ? sets[kind]() : byId[kind] ? [...byId[kind].questions].sort((a, b) => a.level - b.level) : [];
   if (!list.length) return page('<h1>Nothing here right now</h1><p><a href="#/practice">Choose another set</a></p>');
-  const scores = [];
-  // `saved` is the open question just answered, so it can be opened again. Quiz and skipped questions have none.
-  const next = (i, saved) => {
-    const position = n => ({ label: `Question ${n + 1} of ${list.length}`, last: n === list.length - 1, done: (score, answer) => { if (score !== null) scores.push(score); next(n + 1, answer); } });
-    const back = saved && (() => {
-      if ($('#answer')?.value.trim() && !confirm('Go back? What you typed here will be lost.')) return;
-      saved.undo();
-      scores.pop();
-      drawNav('practice');
-      showPoints(list[i - 1], { ...position(i - 1), answer: saved.answer, hits: saved.hits, judged: saved.judged });
-    });
-    if (i >= list.length) {
-      const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
-      drawNav('practice');
-      page(`<h1>${scores.length ? `You averaged ${pct(avg)}` : 'All skipped'}</h1><p>${plural(scores.length, 'answer')} saved. Weak ones come back tomorrow.</p><div class="actions"><a class="btn primary" href="#/practice">Choose another set</a><a class="btn" href="#/">Back to Today</a>${back ? BACK : ''}</div>`);
-    } else askQuestion(list[i], { ...position(i), back });
-    if (back) $('#back').onclick = back;
+
+  const items = list.map(q => ({ q, status: 'todo', draft: '' }));  // status: todo, skipped or answered
+  const left = () => items.filter(x => x.status !== 'answered');
+  let latest = -1;  // the last question answered
+  const bind = () => main.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => open(Number(b.dataset.go))));
+
+  // New questions first, then the skipped ones further on. When neither is left, show the summary.
+  const next = i => {
+    const find = (status, from) => items.findIndex((x, n) => n >= from && x.status === status);
+    const to = [find('todo', i + 1), find('todo', 0), find('skipped', i + 1)].find(n => n >= 0);
+    if (to === undefined) summary(); else open(to);
   };
-  next(0);
+  const open = i => {
+    const it = items[i];
+    session = { items, open: () => open(i) };
+    drawNav('practice');
+    const head = () => `${track(items, i)}${qHead(it.q, `Question ${i + 1} of ${items.length}`, it.status === 'answered' ? it.was : undefined)}`;
+    const view = {
+      head: head(),
+      redraw: head,
+      back: latest >= 0 && latest !== i ? `<button class="btn quiet" data-go="${latest}">Back to last answer</button>` : '',
+      last: left().every(x => x === it),
+      bind,
+      next: () => next(i),
+      answered: () => { it.status = 'answered'; latest = i; },
+      skip: () => { it.status = 'skipped'; state.skipped[it.q.id] = true; save(); next(i); },
+    };
+    (it.q.kind === 'choice' ? askChoice : it.judged ? showPoints : askQuestion)(it, view);
+  };
+  const summary = () => {
+    const open = left(), done = items.filter(x => x.status === 'answered');
+    session = null;
+    drawNav('practice');
+    const row = (x, text) => `<li><button class="link" data-go="${items.indexOf(x)}">${rich(x.q.text)}</button><span>${text}</span></li>`;
+    page(`${track(items, -1)}
+      <h1>${open.length ? `${plural(open.length, 'question')} not answered yet` : `You averaged ${pct(done.reduce((s, x) => s + x.score, 0) / done.length)}`}</h1>
+      <p>${open.length ? `You answered ${done.length} of ${items.length}. Go back to the rest now, or find them later under "Skipped questions" on the Practice page.` : `You answered all ${items.length}, and your scores are saved. Weak answers come back tomorrow.`}</p>
+      <div class="actions">${open.length ? `<button class="btn primary" data-go="${items.indexOf(open[0])}">${open.length === 1 ? 'Answer it now' : 'Answer them now'}</button><a class="btn" href="#/practice">Finish for now</a>` : '<a class="btn primary" href="#/practice">Choose another set</a><a class="btn" href="#/">Back to Today</a>'}</div>
+      ${open.length ? `<section><h2>Not answered</h2><ul class="rows">${open.map(x => row(x, x.draft.trim() ? 'started' : 'skipped')).join('')}</ul></section>` : ''}
+      ${done.length ? `<section><h2>Answered</h2><p class="hint">Open one to look at it again or change it.</p><ul class="rows">${done.map(x => row(x, pct(x.score))).join('')}</ul></section>` : ''}`);
+    bind();
+  };
+  open(0);
 }
 
-const qHead = (q, label) => `<p class="back"><span>${label}</span><a href="#/topic/${q.topic}">${esc(byId[q.topic].title)}</a><span>${q.kind === 'open' ? LEVELS[q.level] : 'Multiple choice'}</span><span>${state.q[q.id] ? `Last score ${pct(state.q[q.id].score)} on ${day(state.q[q.id].last)}` : 'New question'}</span></p><h1 class="question">${rich(q.text)}</h1>`;
+// Progress through a set. Each number opens that question; long sets only show the bar.
+function track(items, now) {
+  const count = status => items.filter(x => x.status === status).length;
+  const done = count('answered'), skipped = count('skipped'), words = { todo: 'not answered', skipped: 'skipped', answered: 'answered' };
+  return `<nav class="track" aria-label="Questions in this set">
+    <div class="bar" aria-hidden="true"><i class="answered" style="flex:${done}"></i><i class="skipped" style="flex:${skipped}"></i><i style="flex:${items.length - done - skipped}"></i></div>
+    ${items.length <= 30 ? `<ol>${items.map((x, i) => `<li><button class="${x.status}" data-go="${i}"${i === now ? ' aria-current="step"' : ''} aria-label="Question ${i + 1}, ${words[x.status]}">${i + 1}</button></li>`).join('')}</ol>` : ''}
+    <p class="hint">${done} answered, ${skipped} skipped, ${items.length - done - skipped} to go</p></nav>`;
+}
 
-const BACK = '<button class="btn quiet" id="back">Back to last answer</button>';
-function askQuestion(q, { label, last, done, back }) {
-  if (q.kind === 'choice') return askChoice(q, { label, last, done, back });
-  page(`${qHead(q, label)}
-    <label class="answer">Your answer<textarea id="answer" rows="8" placeholder="Write what you would say. Short sentences are fine."></textarea></label>
-    <div class="actions"><button class="btn primary" id="check">Check answer</button><button class="btn quiet" id="skip">Skip</button>${back ? BACK : ''}<span class="hint">Ctrl+Enter checks</span></div>`);
+const qHead = (q, label, old = state.q[q.id]) => `<p class="back"><span>${label}</span><a href="#/topic/${q.topic}">${esc(byId[q.topic].title)}</a><span>${q.kind === 'open' ? LEVELS[q.level] : 'Multiple choice'}</span><span>${old ? `Last score ${pct(old.score)} on ${day(old.last)}` : 'New question'}</span></p><h1 class="question">${rich(q.text)}</h1>`;
+
+function askQuestion(it, view) {
+  const { q } = it;
+  page(`${view.head}
+    <label class="answer">Your answer<textarea id="answer" rows="8" placeholder="Write what you would say. Short sentences are fine.">${esc(it.draft)}</textarea></label>
+    <div class="actions"><button class="btn primary" id="check">Check answer</button>${it.status === 'answered' ? '' : '<button class="btn" id="skip">Skip for now</button>'}${view.back}<span class="hint">Ctrl+Enter checks</span></div>`);
+  view.bind();
   const box = $('#answer');
   box.focus();
-  const check = async () => {
-    const answer = box.value;
-    const judged = await judge([{ q, answer }]);
-    if (judged) showPoints(q, { label, answer, last, done, judged: judged[0] });
-  };
-  $('#check').onclick = () => (box.value.trim() ? check() : toast('Write an answer first, or choose Skip.'));
-  $('#skip').onclick = () => done(null);
+  box.addEventListener('input', () => (it.draft = box.value));
+  $('#check').onclick = () => (box.value.trim() ? checkAnswer(it, view) : toast('Write an answer first, or choose "Skip for now".'));
+  if ($('#skip')) $('#skip').onclick = view.skip;
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#check').click(); });
+}
+async function checkAnswer(it, view) {
+  const answer = it.draft, judged = await judge([{ q: it.q, answer }]);
+  if (!judged) return;
+  Object.assign(it, { answer, judged: judged[0], hits: null });
+  showPoints(it, view);
 }
 
 // Gemini judges meaning when the server has a key. Returns one entry for each answer: its result, or `note` to
@@ -348,22 +391,42 @@ const readChecks = el => [...el.querySelectorAll('.checks input')].map(c => c.ch
 const share = hits => hits.filter(Boolean).length / hits.length;
 const missedOf = hits => hits.flatMap((h, i) => (h ? [] : [i]));
 
-function showPoints(q, { label, answer, last, done, hits, judged = {} }) {
-  page(`${qHead(q, label)}
-    <section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>
-    <section id="points"><h2>Key points: <span id="score"></span></h2>
+function showPoints(it, view) {
+  const { q, answer, judged } = it;
+  // For a saved answer, work out the review date from the score it had before this set.
+  const old = it.status === 'answered' ? it.was : state.q[q.id] ?? null;
+  page(`${view.head}
+    <div class="result" id="result"><strong id="score"></strong><div><p id="verdict"></p><p class="hint" id="when"></p></div></div>
+    <section><h2>Your answer</h2><p class="mine">${esc(answer)}</p><button class="btn quiet" id="edit">Edit my answer</button></section>
+    <section id="points"><h2>Key points</h2>
       <p class="hint">${esc(scoredBy(judged))}</p>
       ${judged.failed ? '<p><button class="btn" id="again">Try Gemini again</button></p>' : ''}
-      ${pointChecks(q, answer, 'p', hits, judged)}<p class="hint" id="when"></p></section>
+      ${pointChecks(q, answer, 'p', it.hits, judged)}</section>
     <section id="ai"></section>
-    <div class="actions"><button class="btn primary" id="next">${last ? 'Save and finish' : 'Save and continue'}</button></div>`);
-  const draw = () => { const score = share(readChecks($('#points'))); $('#score').textContent = pct(score); $('#when').textContent = reviewText(q, score); };
+    <div class="actions"><button class="btn primary" id="next">${view.last ? 'Save and finish' : 'Save and continue'}</button></div>`);
+  view.bind();
+  const draw = () => {
+    const h = readChecks($('#points')), score = share(h), level = score >= 0.8 ? 'strong' : score >= 0.5 ? 'mid' : 'weak';
+    if (it.status !== 'answered') it.hits = h;
+    $('#result').className = `result ${level}`;
+    $('#score').textContent = pct(score);
+    $('#verdict').textContent = `${h.filter(Boolean).length} of ${h.length} points. ${{ strong: 'Strong answer.', mid: 'Good start. See what is missing below.', weak: 'This one needs more work. Read the points below.' }[level]}`;
+    $('#when').textContent = reviewText(q, score, old);
+  };
   main.querySelectorAll('#points input').forEach(c => c.addEventListener('change', draw));
   draw();
   if (judged.points) $('#ai').innerHTML = `<h2>Comments</h2>${comments(judged)}`;
   else aiPanel($('#ai'), q, answer);
-  if (judged.failed) $('#again').onclick = async () => { const r = await judge([{ q, answer }]); if (r) showPoints(q, { label, answer, last, done, judged: r[0] }); };
-  $('#next').onclick = () => { const h = readChecks($('#points')); const undo = record(q, share(h), missedOf(h)); done(share(h), { answer, hits: h, judged, undo }); };
+  $('#edit').onclick = () => askQuestion(it, view);
+  if (judged.failed) $('#again').onclick = () => checkAnswer(Object.assign(it, { draft: answer }), view);
+  $('#next').onclick = () => {
+    const hits = readChecks($('#points'));
+    it.undo?.();
+    Object.assign(it, { hits, score: share(hits), was: state.q[q.id] ?? null });
+    it.undo = record(q, it.score, missedOf(hits));
+    view.answered();
+    view.next();
+  };
   $('#next').focus({ preventScroll: true });
 }
 
@@ -394,30 +457,37 @@ function aiPanel(el, q, answer) {
   };
 }
 
-function askChoice(q, { label, last, done, back }) {
-  const options = shuffle(q.options);
-  page(`${qHead(q, label)}<div class="options">${options.map((o, i) => `<button class="option" data-i="${i}">${rich(o.text)}</button>`).join('')}</div><div id="why" aria-live="polite">${back ? BACK : ''}</div>`);
-  main.querySelectorAll('.option').forEach(b => b.addEventListener('click', () => {
-    const right = options[b.dataset.i].right;
-    main.querySelectorAll('.option').forEach((x, i) => { x.disabled = true; if (options[i].right) x.classList.add('right'); });
-    if (!right) b.classList.add('wrong');
-    const when = reviewText(q, right ? 1 : 0);
-    record(q, right ? 1 : 0);
-    $('#why').innerHTML = `<p><b>${right ? 'Correct.' : 'Not this one.'}</b> ${rich(q.why)}</p><p class="hint">${esc(when)}</p><button class="btn primary" id="next">${last ? 'Finish' : 'Continue'}</button>`;
-    $('#next').onclick = () => done(right ? 1 : 0);
+function askChoice(it, view) {
+  const { q } = it, picked = it.picked;
+  it.options ??= shuffle(q.options);
+  page(`${view.head}<div class="options">${it.options.map((o, i) => `<button class="option${picked && o.right ? ' right' : picked === o ? ' wrong' : ''}" data-i="${i}"${picked ? ' disabled' : ''}><kbd>${i + 1}</kbd><span>${rich(o.text)}</span></button>`).join('')}</div>
+    <div id="why">${picked ? `<p><b>${picked.right ? 'Correct.' : 'Not this one.'}</b> ${rich(q.why)}</p><p class="hint">${esc(it.when)}</p>` : ''}
+    <div class="actions">${picked ? `<button class="btn primary" id="next">${view.last ? 'Finish' : 'Continue'}</button>` : `<button class="btn" id="skip">Skip for now</button>${view.back}<span class="hint">Or press 1 to ${it.options.length}</span>`}</div></div>`);
+  view.bind();
+  if (picked) {
+    $('#next').onclick = view.next;
     $('#next').focus();
+    return;
+  }
+  $('#skip').onclick = view.skip;
+  main.querySelectorAll('.option').forEach(b => (b.onclick = () => {
+    const o = it.options[b.dataset.i], score = o.right ? 1 : 0;
+    Object.assign(it, { picked: o, score, when: reviewText(q, score), was: state.q[q.id] ?? null });
+    record(q, score);
+    view.answered();
+    askChoice(it, { ...view, head: view.redraw() });
   }));
 }
 
 // ----- Code -----
 function codePage(id) {
   if (id) return challengePage(id);
-  const section = (title, hint, list) => `<section><h2>${title}</h2><p class="hint">${hint}</p><ul class="rows">${list.map(c => `<li><a href="#/code/${c.id}">${esc(c.title)}</a><span>${c.lang ? `${c.lang}, ` : ''}${LEVELS[c.level].toLowerCase()}${state.code[c.id]?.passed ? ', <b class="good">solved</b>' : ''}</span></li>`).join('')}</ul></section>`;
+  const section = (title, hint, list) => !list.length ? '' : `<section><h2>${title}</h2><p class="hint">${hint}</p><ul class="rows">${list.map(c => `<li><a href="#/code/${c.id}">${esc(c.title)}</a><span>${c.lang ? `${c.lang}, ` : ''}${LEVELS[c.level].toLowerCase()}${state.code[c.id]?.passed ? ', <b class="good">solved</b>' : ''}</span></li>`).join('')}</ul></section>`;
   const of = type => CHALLENGES.filter(c => c.type === type);
   page(`<h1>Code</h1><p>${CHALLENGES.filter(c => state.code[c.id]?.passed).length} of ${CHALLENGES.length} solved.</p>
     ${section('JavaScript', 'Tests run in this page.', of('js'))}
     ${section('SQL', 'Runs on SQLite in this page, with small parcel tracking and vehicle repair tables.', of('sql'))}
-    ${section('Go, Java and Python', 'Write it here without help, then compare with a checklist. To compile it, paste it into your IDE.', of('write'))}`);
+    ${section([...new Set(of('write').map(c => c.lang))].sort().join(', ').replace(/, ([^,]*)$/, ' and $1'), 'Write it here without help, then compare with a checklist. To compile it, paste it into your IDE.', of('write'))}`);
 }
 
 function challengePage(id) {
@@ -475,7 +545,7 @@ const tableHtml = t => (t.columns.length ? `<div class="scroll"><table><thead><t
 // ----- Mock interview -----
 function mockPage() {
   page(`<h1>Mock interview</h1><p>Timed questions in a real order, with no hints. You score yourself at the end.</p>
-    <form id="mock"><fieldset><legend>Role</legend>${Object.entries(ROLES).map(([k, r], i) => `<label class="radio"><input type="radio" name="role" value="${k}"${(state.settings.role ?? 'go') === k ? ' checked' : ''}>${r.name}</label>`).join('')}</fieldset>
+    <form id="mock"><fieldset><legend>Role</legend>${Object.entries(ROLES).map(([k, r], i) => `<label class="radio"><input type="radio" name="role" value="${k}"${(ROLES[state.settings.role] ? k === state.settings.role : i === 0) ? ' checked' : ''}>${r.name}</label>`).join('')}</fieldset>
     <fieldset><legend>Length</legend>${[[4, 'Short: 4 questions, about 12 minutes'], [8, 'Medium: 8 questions, about 25 minutes'], [12, 'Full: 12 questions, about 40 minutes']].map(([n, t]) => `<label class="radio"><input type="radio" name="n" value="${n}"${n === 8 ? ' checked' : ''}>${t}</label>`).join('')}</fieldset>
     <label class="radio"><input type="checkbox" name="speak"${state.settings.speak ? ' checked' : ''}>Read each question aloud</label>
     <div class="actions"><button class="btn primary">Start interview</button></div></form>`);
@@ -493,13 +563,14 @@ function runMock(roleId, n, speak) {
   // Keep the opening, spread the middle, and end on the last slot.
   const slots = n >= role.draw.length ? role.draw : Array.from({ length: n }, (_, i) => role.draw[Math.round(i * (role.draw.length - 1) / (n - 1))]);
   const used = new Set();
-  const list = slots.map((ids, i) => {
+  const list = slots.flatMap((ids, i) => {
     const pool = ids.flatMap(id => byId[id].questions).filter(q => q.kind === 'open' && !used.has(q.id));
     const intro = i === 0 && pool.find(q => q.text.startsWith('Tell me about yourself'));
     // Prefer questions not asked recently.
     const q = intro || shuffle(pool).sort((a, b) => (state.q[a.id]?.last ?? '').localeCompare(state.q[b.id]?.last ?? ''))[0];
+    if (!q) return [];  // a small topic can run out
     used.add(q.id);
-    return q;
+    return [q];
   });
   const answers = [];
   unsaved = () => answers.length > 0 || Boolean($('#answer')?.value.trim());
@@ -573,7 +644,7 @@ function storiesPage() {
 // ----- Plan -----
 function planPage() {
   page(`<h1>8-week plan</h1><p>An example plan that shows how ready you are on each week's topics. Change it in <code>content/plan.js</code>.</p>
-    ${PLAN.map(w => { const qs = w.topics.flatMap(id => byId[id].questions); const s = strength(qs); return `<section class="week"><h2>Week ${w.week}: ${esc(w.revise)}</h2><p>Learn ${esc(w.learn)}. Build: ${esc(w.build)}.</p><meter min="0" max="1" value="${s.ready}" aria-label="Readiness"></meter> <span>${pct(s.ready)} ready, ${s.done} of ${s.all} answered</span><p class="chips">${w.topics.map(id => `<a href="#/topic/${id}">${esc(byId[id].title)}</a>`).join('')}</p></section>`; }).join('')}`);
+    ${PLAN.map(w => { const qs = w.topics.flatMap(id => byId[id].questions); const s = strength(qs); return `<section class="week"><h2>Week ${w.week}: ${esc(w.revise)}</h2><p>${w.learn ? `Learn ${esc(w.learn)}. ` : ''}${w.build ? `Build: ${esc(w.build)}.` : ''}</p><meter min="0" max="1" value="${s.ready}" aria-label="Readiness"></meter> <span>${pct(s.ready)} ready, ${s.done} of ${s.all} answered</span><p class="chips">${w.topics.map(id => `<a href="#/topic/${id}">${esc(byId[id].title)}</a>`).join('')}</p></section>`; }).join('')}`);
 }
 
 // ----- Results -----
@@ -613,11 +684,19 @@ try {
   topics = parsed.topics;
   byId = Object.fromEntries(topics.map(t => [t.id, t]));
   questions = topics.flatMap(t => t.questions);
+  // Someone with another stack can delete topics. Leave out whatever still points to them.
+  const known = ids => ids.filter(id => byId[id]);
+  PLAN = FULL_PLAN.map(w => ({ ...w, topics: known(w.topics) }));
+  if (!PLAN.length) PLAN = [{ week: 1, revise: 'All topics', learn: '', build: '', topics: [] }];
+  CHALLENGES = ALL_TASKS.filter(c => byId[c.topic]);
+  ROLES = Object.fromEntries(Object.entries(ALL_ROLES).map(([id, role]) => [id, { ...role, draw: role.draw.map(known).filter(ids => ids.some(x => byId[x].questions.some(q => q.kind === 'open'))) }]).filter(([, role]) => role.draw.length));
   if (parsed.errors.length) { console.warn(parsed.errors); toast(`Some question lines were skipped. First: ${parsed.errors[0]}`, true); }
   addEventListener('hashchange', route);
   // Page addresses use the hash, so following "#main" would open another page. Move the focus instead.
   $('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); main.scrollIntoView(); });
   aiReady = fetch('/api/ai').then(r => r.json()).then(r => { models = r.models; hasGemini = r.gemini; }).catch(() => {});
+  // Number keys choose an option in a quiz.
+  addEventListener('keydown', e => { if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) main.querySelectorAll('.option:enabled')[e.key - 1]?.click(); });
   route();
 } catch (err) {
   page(`<h1>Interview Prep could not start</h1><p>${esc(err.message)}</p>`);
