@@ -41,7 +41,7 @@ A score of 80% or more brings the question back after 3 days, then 8, 20 and 50.
 
 ### Optional: feedback from a local model
 
-If [Ollama](https://ollama.com) is running with a chat model (for example `ollama pull llama3.2`), a "Get feedback" button appears after a written answer. Reload the page after you start Ollama. Your answers go only to Ollama on this computer.
+If [Ollama](https://ollama.com) is running with a chat model (for example `ollama pull llama3.2`), a "Get feedback" button appears after a written answer. It shows which key points the model found, with your own words as proof, and suggests improvements. It never changes your ticks or score, because small models make mistakes. Reload the page after you start Ollama. Your answers go only to Ollama on this computer.
 
 ## Your progress
 

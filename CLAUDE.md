@@ -40,7 +40,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 | `GET /api/state` | `{rev, state}`; `rev` is 0 when nothing is saved |
 | `PUT /api/state` | Send `{rev, state}`. Returns the new `rev`, or 409 if another tab saved first |
 | `GET /api/ai` | `{models}`; empty when Ollama isn't running |
-| `POST /api/ai` | Send `{model, question, points, answer}`. Returns `{covered, good, improve, followup}` |
+| `POST /api/ai` | Send `{model, question, points, answer}`. Returns `{covered, good, improve, followup}`; `covered` is a list of `{point, quote}`, and each quote is checked against the answer |
 
 `PUT` and `POST` need the header `X-Prep: 1`.
 
@@ -68,7 +68,7 @@ The first character of each line in `content/*.txt` sets its type:
 
 ## Scoring
 
-80% or more returns after 3, 8, 20, then 50 days (90 at most). The gap only grows if the question was due. 50 to 79% returns after 2 days, lower scores the next day. Readiness is the average latest score, with unanswered questions as zero.
+80% or more returns after 3, 8, 20, then 50 days (90 at most). The gap only grows if the question was due. 50 to 79% returns after 2 days, lower scores the next day. Ollama's feedback is advice only and never changes the ticks. Readiness is the average latest score, with unanswered questions as zero.
 
 ## Known limits
 

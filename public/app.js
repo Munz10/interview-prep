@@ -318,12 +318,13 @@ function showPoints(q, { label, answer, last, done }) {
   const draw = () => { const score = share(readChecks($('#points'))); $('#score').textContent = pct(score); $('#when').textContent = reviewText(q, score); };
   main.querySelectorAll('#points input').forEach(c => c.addEventListener('change', draw));
   draw();
-  if (typed) aiPanel($('#ai'), q, answer, hits => { main.querySelectorAll('#points input').forEach((c, i) => (c.checked = hits.includes(i + 1))); draw(); });
+  if (typed) aiPanel($('#ai'), q, answer);
   $('#next').onclick = () => { const h = readChecks($('#points')); record(q, share(h), missedOf(h)); done(share(h)); };
   $('#next').focus({ preventScroll: true });
 }
 
-function aiPanel(el, q, answer, apply) {
+// The model only advises. It never changes the ticks, because they decide the score and small models judge badly.
+function aiPanel(el, q, answer) {
   if (!models.length) return;
   const model = models.includes(state.settings.model) ? state.settings.model : models[0];
   el.innerHTML = `<h2>Feedback from a local model</h2><div class="inline"><label>Model<select>${models.map(m => `<option${m === model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label><button class="btn">Get feedback</button></div><div class="out" aria-live="polite"></div>`;
@@ -338,8 +339,10 @@ function aiPanel(el, q, answer, apply) {
       const f = await r.json();
       if (!r.ok) throw new Error(f.error);
       if (token !== pageToken || !out.isConnected) return;
-      apply(f.covered);
-      out.innerHTML = `<p>${esc(f.good)}</p><p>${esc(f.improve)}</p>${f.followup ? `<p><b>Follow-up:</b> ${esc(f.followup)}</p>` : ''}<p class="hint">The model re-ticked the key points above. Small models make mistakes, so check them.</p>`;
+      const missing = q.points.filter((p, i) => !f.covered.some(c => c.point === i + 1));
+      out.innerHTML = `${f.covered.length ? `<h3>Points it found in your answer</h3><ul class="notes">${f.covered.map(c => `<li>${rich(q.points[c.point - 1].text)}<br><small>You said: "${esc(c.quote)}"</small></li>`).join('')}</ul>` : ''}
+        ${missing.length ? `<h3>Points it did not find</h3><ul class="notes">${missing.map(p => `<li>${rich(p.text)}</li>`).join('')}</ul>` : ''}
+        <h3>Comments</h3>${f.good ? `<p>${esc(f.good)}</p>` : ''}${f.improve ? `<p>${esc(f.improve)}</p>` : ''}${f.followup ? `<p><b>Follow-up:</b> ${esc(f.followup)}</p>` : ''}<p class="hint">Your ticks and score have not changed. Small models make mistakes and often miss points, so you decide.</p>`;
     } catch (err) {
       out.innerHTML = `<p class="bad">No feedback: ${esc(err.message)}</p>`;
     }
