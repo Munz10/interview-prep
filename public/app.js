@@ -219,7 +219,7 @@ function helpPage() {
       <label class="answer">${rich(q.text)}<textarea id="try" rows="3">The hash of the key picks a bucket. Then equals finds the right key in that bucket.</textarea></label>
       <p id="tried" aria-live="polite"></p>
       <ul class="tests" id="ticks"></ul>
-      <p>The app matches words, not meaning. When you practise, correct any tick that is wrong. Be honest, because the ticks decide your score.</p></section>
+      <p>The app matches words, not meaning. When you practise, correct any tick that is wrong. Be honest, because the ticks decide your score. If you save too soon, choose "Back to last answer" on the next page.</p></section>
     <section><h2>When a question comes back</h2>
       <div class="scroll"><table><thead><tr><th>Your score</th><th>It comes back</th></tr></thead><tbody>
         <tr><td>Under 50%</td><td>Tomorrow</td></tr><tr><td>50 to 79%</td><td>In 2 days</td></tr><tr><td>80% or more</td><td>In 3 days, then 8, 20 and 50</td></tr></tbody></table></div>
@@ -274,24 +274,34 @@ function startSession(kind) {
   const list = sets[kind] ? sets[kind]() : byId[kind] ? [...byId[kind].questions].sort((a, b) => a.level - b.level) : [];
   if (!list.length) return page('<h1>Nothing here right now</h1><p><a href="#/practice">Choose another set</a></p>');
   const scores = [];
-  const next = i => {
+  // `saved` is the open question just answered, so it can be opened again. Quiz and skipped questions have none.
+  const next = (i, saved) => {
+    const position = n => ({ label: `Question ${n + 1} of ${list.length}`, last: n === list.length - 1, done: (score, answer) => { if (score !== null) scores.push(score); next(n + 1, answer); } });
+    const back = saved && (() => {
+      if ($('#answer')?.value.trim() && !confirm('Go back? What you typed here will be lost.')) return;
+      saved.undo();
+      scores.pop();
+      drawNav('practice');
+      showPoints(list[i - 1], { ...position(i - 1), answer: saved.answer, hits: saved.hits });
+    });
     if (i >= list.length) {
       const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
       drawNav('practice');
-      return page(`<h1>${scores.length ? `You averaged ${pct(avg)}` : 'All skipped'}</h1><p>${plural(scores.length, 'answer')} saved. Weak ones come back tomorrow.</p><div class="actions"><a class="btn primary" href="#/practice">Choose another set</a><a class="btn" href="#/">Back to Today</a></div>`);
-    }
-    askQuestion(list[i], { label: `Question ${i + 1} of ${list.length}`, last: i === list.length - 1, done: score => { if (score !== null) scores.push(score); next(i + 1); } });
+      page(`<h1>${scores.length ? `You averaged ${pct(avg)}` : 'All skipped'}</h1><p>${plural(scores.length, 'answer')} saved. Weak ones come back tomorrow.</p><div class="actions"><a class="btn primary" href="#/practice">Choose another set</a><a class="btn" href="#/">Back to Today</a>${back ? BACK : ''}</div>`);
+    } else askQuestion(list[i], { ...position(i), back });
+    if (back) $('#back').onclick = back;
   };
   next(0);
 }
 
 const qHead = (q, label) => `<p class="back"><span>${label}</span><a href="#/topic/${q.topic}">${esc(byId[q.topic].title)}</a><span>${q.kind === 'open' ? LEVELS[q.level] : 'Multiple choice'}</span><span>${state.q[q.id] ? `Last score ${pct(state.q[q.id].score)} on ${day(state.q[q.id].last)}` : 'New question'}</span></p><h1 class="question">${rich(q.text)}</h1>`;
 
-function askQuestion(q, { label, last, done }) {
-  if (q.kind === 'choice') return askChoice(q, { label, last, done });
+const BACK = '<button class="btn quiet" id="back">Back to last answer</button>';
+function askQuestion(q, { label, last, done, back }) {
+  if (q.kind === 'choice') return askChoice(q, { label, last, done, back });
   page(`${qHead(q, label)}
     <label class="answer">Your answer<textarea id="answer" rows="8" placeholder="Write what you would say. Key terms are enough."></textarea></label>
-    <div class="actions"><button class="btn primary" id="check">Check answer</button><button class="btn" id="aloud">I answered out loud</button><button class="btn quiet" id="skip">Skip</button><span class="hint">Ctrl+Enter checks</span></div>`);
+    <div class="actions"><button class="btn primary" id="check">Check answer</button><button class="btn" id="aloud">I answered out loud</button><button class="btn quiet" id="skip">Skip</button>${back ? BACK : ''}<span class="hint">Ctrl+Enter checks</span></div>`);
   const box = $('#answer');
   box.focus();
   const reveal = () => showPoints(q, { label, answer: box.value, last, done });
@@ -306,20 +316,20 @@ const readChecks = el => [...el.querySelectorAll('.checks input')].map(c => c.ch
 const share = hits => hits.filter(Boolean).length / hits.length;
 const missedOf = hits => hits.flatMap((h, i) => (h ? [] : [i]));
 
-function showPoints(q, { label, answer, last, done }) {
+function showPoints(q, { label, answer, last, done, hits }) {
   const typed = answer.trim() !== '';
   page(`${qHead(q, label)}
     ${typed ? `<section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>` : ''}
     <section id="points"><h2>Key points: <span id="score"></span></h2>
       <p class="hint">${typed ? 'Points were ticked by matching key terms, so correct any that are wrong.' : 'Tick each point you made. Be strict.'}</p>
-      ${pointChecks(q, matchPoints(q.points, answer), 'p')}<p class="hint" id="when"></p></section>
+      ${pointChecks(q, hits ?? matchPoints(q.points, answer), 'p')}<p class="hint" id="when"></p></section>
     ${typed ? '<section id="ai"></section>' : ''}
     <div class="actions"><button class="btn primary" id="next">${last ? 'Save and finish' : 'Save and continue'}</button></div>`);
   const draw = () => { const score = share(readChecks($('#points'))); $('#score').textContent = pct(score); $('#when').textContent = reviewText(q, score); };
   main.querySelectorAll('#points input').forEach(c => c.addEventListener('change', draw));
   draw();
   if (typed) aiPanel($('#ai'), q, answer);
-  $('#next').onclick = () => { const h = readChecks($('#points')); record(q, share(h), missedOf(h)); done(share(h)); };
+  $('#next').onclick = () => { const h = readChecks($('#points')); const undo = record(q, share(h), missedOf(h)); done(share(h), { answer, hits: h, undo }); };
   $('#next').focus({ preventScroll: true });
 }
 
@@ -350,9 +360,9 @@ function aiPanel(el, q, answer) {
   };
 }
 
-function askChoice(q, { label, last, done }) {
+function askChoice(q, { label, last, done, back }) {
   const options = shuffle(q.options);
-  page(`${qHead(q, label)}<div class="options">${options.map((o, i) => `<button class="option" data-i="${i}">${rich(o.text)}</button>`).join('')}</div><div id="why" aria-live="polite"></div>`);
+  page(`${qHead(q, label)}<div class="options">${options.map((o, i) => `<button class="option" data-i="${i}">${rich(o.text)}</button>`).join('')}</div><div id="why" aria-live="polite">${back ? BACK : ''}</div>`);
   main.querySelectorAll('.option').forEach(b => b.addEventListener('click', () => {
     const right = options[b.dataset.i].right;
     main.querySelectorAll('.option').forEach((x, i) => { x.disabled = true; if (options[i].right) x.classList.add('right'); });

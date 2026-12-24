@@ -72,12 +72,19 @@ export function nextReview(q, score) {
   return { gap: old.gap, why: "you scored 80% or more, but it wasn't due yet, so the wait stays the same" };
 }
 
+// Returns a function that undoes it, for an answer saved by mistake.
 export function record(q, score, missed = []) {
   const old = state.q[q.id];
   const { gap } = nextReview(q, score);
   state.q[q.id] = { score, gap, due: today(gap), last: today(), first: old ? old.first : today(), n: (old?.n ?? 0) + 1, missed };
-  state.days[today()] = (state.days[today()] ?? 0) + 1;
+  const date = today();
+  state.days[date] = (state.days[date] ?? 0) + 1;
   save();
+  return () => {
+    if (old) state.q[q.id] = old; else delete state.q[q.id];
+    if (--state.days[date] === 0) delete state.days[date];
+    save();
+  };
 }
 
 export const isDue = q => state.q[q.id] && state.q[q.id].due <= today();
