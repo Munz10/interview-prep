@@ -62,7 +62,7 @@ The first character of each line in `content/*.txt` sets its type:
 
 - Each open question needs at least 3 key points, and each point at least one `{term}`.
 - Braces are only for terms, so don't use them for code inside a `*` line.
-- A point is ticked when at least half its terms appear in the answer. Add synonyms that people really say.
+- A point is ticked when at least half its terms appear in the answer, and at least two if it has more than one. A point with some terms but too few is marked as partly matched. Add synonyms that people really say.
 - Keep the four options similar in length and shape, so the right one doesn't stand out.
 - `roles` on the `@` line is read but not used yet. Mock line-ups come from `ROLES` in `plan.js`.
 

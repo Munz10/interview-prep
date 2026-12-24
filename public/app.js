@@ -1,4 +1,4 @@
-import { parseContent, matchPoints } from './parse.js';
+import { parseContent, matchPoints, partlyMatched } from './parse.js';
 import { state, load, save, record, nextReview, isDue, strength, today, replaceState } from './store.js';
 import { runJs, runSql, tableRows } from './runner.js';
 import { CHALLENGES, SQL_TABLES } from '/content/challenges.js';
@@ -215,7 +215,7 @@ function helpPage() {
       ['results', 'Results', 'See past mock interviews and the points you keep missing, and back up your progress.'],
     ].map(([id, name, text]) => `<li><a href="#/${id}">${name}</a><span>${text}</span></li>`).join('')}</ul></section>
     <section><h2>How an answer is scored</h2>
-      <p>Each question has a few key points, and each point has key words. A point is ticked when at least half of its key words are in your answer. Try it: change this answer and watch the ticks. Nothing here is saved.</p>
+      <p>Each question has a few key points, and each point has key words. A point is ticked when at least half of its key words are in your answer, and at least two if it has more than one. Try it: change this answer and watch the ticks. Nothing here is saved.</p>
       <label class="answer">${rich(q.text)}<textarea id="try" rows="3">The hash of the key picks a bucket. Then equals finds the right key in that bucket.</textarea></label>
       <p id="tried" aria-live="polite"></p>
       <ul class="tests" id="ticks"></ul>
@@ -311,7 +311,8 @@ function askQuestion(q, { label, last, done, back }) {
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#check').click(); });
 }
 
-const pointChecks = (q, hits, name) => `<ul class="checks">${q.points.map((p, i) => `<li><label><input type="checkbox" name="${name}" data-i="${i}"${hits[i] ? ' checked' : ''}><span>${rich(p.text)}</span></label></li>`).join('')}</ul>`;
+const PARTLY = '<br><small>Only part of this is in your answer. Tick it if you said the whole point in other words.</small>';
+const pointChecks = (q, answer, name, hits = matchPoints(q.points, answer), part = partlyMatched(q.points, answer)) => `<ul class="checks">${q.points.map((p, i) => `<li><label><input type="checkbox" name="${name}" data-i="${i}"${hits[i] ? ' checked' : ''}><span>${rich(p.text)}${part[i] ? PARTLY : ''}</span></label></li>`).join('')}</ul>`;
 const readChecks = el => [...el.querySelectorAll('.checks input')].map(c => c.checked);
 const share = hits => hits.filter(Boolean).length / hits.length;
 const missedOf = hits => hits.flatMap((h, i) => (h ? [] : [i]));
@@ -322,7 +323,7 @@ function showPoints(q, { label, answer, last, done, hits }) {
     ${typed ? `<section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>` : ''}
     <section id="points"><h2>Key points: <span id="score"></span></h2>
       <p class="hint">${typed ? 'Points were ticked by matching key terms, so correct any that are wrong.' : 'Tick each point you made. Be strict.'}</p>
-      ${pointChecks(q, hits ?? matchPoints(q.points, answer), 'p')}<p class="hint" id="when"></p></section>
+      ${pointChecks(q, answer, 'p', hits)}<p class="hint" id="when"></p></section>
     ${typed ? '<section id="ai"></section>' : ''}
     <div class="actions"><button class="btn primary" id="next">${last ? 'Save and finish' : 'Save and continue'}</button></div>`);
   const draw = () => { const score = share(readChecks($('#points'))); $('#score').textContent = pct(score); $('#when').textContent = reviewText(q, score); };
@@ -493,7 +494,7 @@ function runMock(roleId, n, speak) {
   };
   const review = () => {
     page(`<h1>Score your answers</h1><p>Tick the points you made. Points found in your notes are already ticked.</p>
-      ${answers.map(({ q, answer, seconds }, i) => `<section class="work" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${pointChecks(q, matchPoints(q.points, answer), `r${i}`)}</section>`).join('')}
+      ${answers.map(({ q, answer, seconds }, i) => `<section class="work" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${pointChecks(q, answer, `r${i}`)}</section>`).join('')}
       <div class="actions"><button class="btn primary" id="done">Save results</button></div>`);
     $('#done').onclick = () => {
       const items = answers.map(({ q, answer, seconds }, i) => {

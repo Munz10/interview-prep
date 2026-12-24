@@ -80,9 +80,20 @@ function has(answer, form) {
   return false;
 }
 
-// Suggests which key points an answer covers: at least half of a point's marked terms must appear.
-export function matchPoints(points, answer) {
+// How many of each point's marked terms appear in the answer.
+function countTerms(points, answer) {
   const a = norm(answer);
-  if (!a.trim()) return points.map(() => false);
-  return points.map(p => p.terms.length > 0 && p.terms.filter(forms => forms.some(f => has(a, f))).length >= p.terms.length / 2);
+  return points.map(p => (a.trim() ? p.terms.filter(forms => forms.some(f => has(a, f))).length : 0));
+}
+
+// Suggests which key points an answer covers. At least half of a point's marked terms must appear, and at least
+// two if it has more than one, so a single stray word ("apple tree") can't earn a point about a red-black tree.
+const needed = p => Math.max(Math.min(p.terms.length, 2), p.terms.length / 2);
+export function matchPoints(points, answer) {
+  return countTerms(points, answer).map((n, i) => n > 0 && n >= needed(points[i]));
+}
+
+// Points where some terms appear, but too few to tick.
+export function partlyMatched(points, answer) {
+  return countTerms(points, answer).map((n, i) => n > 0 && n < needed(points[i]));
 }
