@@ -24,7 +24,7 @@ It opens http://localhost:4321. Keep the window open while you use it, and press
 |---|---|
 | Today | Follow three daily steps (review, learn, code), and see your weakest topics and a readiness map |
 | Learn | Read short notes, search, and open model answers |
-| Practice | Answer in writing or out loud and score yourself against key points |
+| Practice | Write answers and get scored against key points |
 | Code | Solve JavaScript and SQL tasks with tests; write Go, Java and Python against a checklist |
 | Mock interview | Take a timed interview for one of five roles, scored at the end |
 | Your work | Practise talking about your projects and job, and check the points that could catch you out |

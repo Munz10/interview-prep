@@ -249,7 +249,7 @@ function practicePage(arg) {
   const weak = questions.filter(q => state.q[q.id]?.score < 0.6).length;
   const fresh = questions.filter(q => !state.q[q.id]).length;
   const row = (href, title, text, n) => `<li>${n ? `<a href="#/practice/${href}"><strong>${title}</strong><span>${text}</span></a>` : `<div><strong>${title}</strong><span>${text}</span></div>`}<span>${n}</span></li>`;
-  page(`<h1>Practice</h1><p>Answer in writing or out loud, then compare with the key points. Your score decides when the question comes back.</p>
+  page(`<h1>Practice</h1><p>Write your answer, then compare it with the key points. Your score decides when the question comes back.</p>
     <ul class="topics">
       ${row('due', 'Due for review', 'Questions your past scores have scheduled for today', due)}
       ${row('weak', 'Weak answers', 'Questions you last scored under 60%', weak)}
@@ -301,18 +301,16 @@ const BACK = '<button class="btn quiet" id="back">Back to last answer</button>';
 function askQuestion(q, { label, last, done, back }) {
   if (q.kind === 'choice') return askChoice(q, { label, last, done, back });
   page(`${qHead(q, label)}
-    <label class="answer">Your answer<textarea id="answer" rows="8" placeholder="Write what you would say. Key terms are enough."></textarea></label>
-    <div class="actions"><button class="btn primary" id="check">Check answer</button><button class="btn" id="aloud">I answered out loud</button><button class="btn quiet" id="skip">Skip</button>${back ? BACK : ''}<span class="hint">Ctrl+Enter checks</span></div>`);
+    <label class="answer">Your answer<textarea id="answer" rows="8" placeholder="Write what you would say. Short sentences are fine."></textarea></label>
+    <div class="actions"><button class="btn primary" id="check">Check answer</button><button class="btn quiet" id="skip">Skip</button>${back ? BACK : ''}<span class="hint">Ctrl+Enter checks</span></div>`);
   const box = $('#answer');
   box.focus();
-  const reveal = () => showPoints(q, { label, answer: box.value, last, done });
   const check = async () => {
     const answer = box.value;
     const judged = await judge([{ q, answer }]);
     if (judged) showPoints(q, { label, answer, last, done, judged: judged[0] });
   };
-  $('#check').onclick = () => (box.value.trim() ? check() : toast('Write an answer first, or choose "I answered out loud".'));
-  $('#aloud').onclick = reveal;
+  $('#check').onclick = () => (box.value.trim() ? check() : toast('Write an answer first, or choose Skip.'));
   $('#skip').onclick = () => done(null);
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#check').click(); });
 }
@@ -351,20 +349,19 @@ const share = hits => hits.filter(Boolean).length / hits.length;
 const missedOf = hits => hits.flatMap((h, i) => (h ? [] : [i]));
 
 function showPoints(q, { label, answer, last, done, hits, judged = {} }) {
-  const typed = answer.trim() !== '';
   page(`${qHead(q, label)}
-    ${typed ? `<section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>` : ''}
+    <section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>
     <section id="points"><h2>Key points: <span id="score"></span></h2>
-      <p class="hint">${typed ? esc(scoredBy(judged)) : 'Tick each point you made. Be strict.'}</p>
+      <p class="hint">${esc(scoredBy(judged))}</p>
       ${judged.failed ? '<p><button class="btn" id="again">Try Gemini again</button></p>' : ''}
       ${pointChecks(q, answer, 'p', hits, judged)}<p class="hint" id="when"></p></section>
-    ${typed ? '<section id="ai"></section>' : ''}
+    <section id="ai"></section>
     <div class="actions"><button class="btn primary" id="next">${last ? 'Save and finish' : 'Save and continue'}</button></div>`);
   const draw = () => { const score = share(readChecks($('#points'))); $('#score').textContent = pct(score); $('#when').textContent = reviewText(q, score); };
   main.querySelectorAll('#points input').forEach(c => c.addEventListener('change', draw));
   draw();
   if (judged.points) $('#ai').innerHTML = `<h2>Comments</h2>${comments(judged)}`;
-  else if (typed) aiPanel($('#ai'), q, answer);
+  else aiPanel($('#ai'), q, answer);
   if (judged.failed) $('#again').onclick = async () => { const r = await judge([{ q, answer }]); if (r) showPoints(q, { label, answer, last, done, judged: r[0] }); };
   $('#next').onclick = () => { const h = readChecks($('#points')); const undo = record(q, share(h), missedOf(h)); done(share(h), { answer, hits: h, judged, undo }); };
   $('#next').focus({ preventScroll: true });
