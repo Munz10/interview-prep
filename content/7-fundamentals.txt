@@ -39,6 +39,17 @@
 - The server returned an error 500
 - The domain name does not exist
 : A closed port usually answers at once with "connection refused". Silence points to a firewall, a wrong address or a routing problem.
+? 1 | What does DNS do?
+* It turns a {name|domain} into an {IP address|IP|address}
+* A {resolver} asks the root, the top-level domain and the {authoritative} server
+* Answers are {cached|cache} for the {TTL|time to live}
+* So a change can take {time|a while} to reach everyone
+? 3 | An API is slow only for some users. How do you find out why?
+* Compare them: {region|location}, network, {device|browser} and size of their data
+* Split the time into {DNS}, connect, {TLS} and server time
+* {Trace} one slow request through the services
+* Many small requests suffer from {distance|round trips|latency}: use a {CDN} or fewer calls
+* Check {packet loss|loss} with a tool such as {mtr|traceroute|ping}
 
 @ os | Operating system basics | Fundamentals | - | all
 > A process has its own memory. Threads share the memory of their process.
@@ -80,6 +91,12 @@
 - The machine code of the program
 - Files that were read from disk
 : Data that must outlive the call goes on the heap.
+? 3 | A process uses 100% CPU on a Linux server. How do you find the cause?
+* Find the process and {thread} with {top|htop|pidstat}
+* See if the time is in {user} code or the {kernel|system}
+* Take a {profile|profiler|flame graph|perf} or several {thread dumps|stack traces}
+* Compare with recent {deployments|deploys|changes} and {traffic}
+* Reduce the harm first: {restart|scale|roll back}, but save the {evidence|dump} before
 
 @ ood | Object-oriented design | Fundamentals | - | java,fullstack
 > In a design interview: ask questions, find the main objects and rules, sketch the classes, walk through one use case, then talk about change.

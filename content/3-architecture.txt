@@ -83,6 +83,12 @@
 - Bridge
 - Abstract Factory
 : Each action is an object that can be executed and reversed. Memento can store the state.
+? 3 | How do you decide that a design pattern is making the code worse?
+* It solves a problem you don't {have} yet
+* There is only {one} implementation behind the {interface|abstraction}
+* A small change means editing {many|several} files
+* New people can't {follow|understand} the flow
+* Start {simple}, and {refactor} to the pattern when the second or third case appears
 
 @ messaging | Messaging: RabbitMQ and Kafka | Architecture | 5 | java,go
 > RabbitMQ: exchange, binding, queue. Smart broker, messages leave when acknowledged. Kafka: partitioned log, consumers track offsets, messages stay and can be replayed.
@@ -132,6 +138,12 @@
 - A second queue is created
 - The new arguments are ignored
 : PRECONDITION_FAILED. Delete the old queue first, or use a new name.
+? 1 | Why put a queue between two services?
+* The sender doesn't {wait} for the receiver
+* If the receiver is {down|offline}, messages stay in the queue
+* It smooths {spikes|bursts|peaks} in load
+* You can add more {consumers|workers} to work faster
+* The cost: results come {later|eventually}, and you must handle {duplicates|duplicate}
 
 @ protocols | MQTT, Protocol Buffers and gRPC | Architecture | 7 | go
 > MQTT is a light publish/subscribe protocol over TCP. QoS 0 at most once, 1 at least once, 2 exactly once between client and broker.
@@ -175,6 +187,12 @@
 - Renumber the fields after it
 - Set it to zero in old clients
 : Reuse would make old data decode as the wrong field.
+? 3 | Thousands of devices reconnect at the same moment and the broker falls over. What do you do?
+* Add {random|jitter} to an exponential {backoff}, so they come back at different times
+* {Limit|rate limit|throttle} new connections at the broker or load balancer
+* Keep {sessions|session} so that devices don't have to subscribe again
+* Let devices {buffer|store} readings and send them in {batches|batch} afterwards
+* {Test} it: disconnect everything in a load test and measure the {recovery} time
 
 @ micro | Microservices | Architecture | 5 | java,go
 > Split by business capability, not by technical layer. Each service owns its data.
@@ -229,6 +247,11 @@
 - Splits one request into parallel parts
 - Copies each write to a second region
 : For example a separate connection pool per dependency.
+? 1 | Synchronous or asynchronous communication between services?
+* Synchronous: the caller {waits|wait} for the {answer|response}, for example over REST or gRPC
+* Asynchronous: it sends a {message|event} and carries on
+* Synchronous is {simpler|easier}, but a failure spreads to the {caller}
+* Use it when you need the answer {now|immediately}, and events for work that can happen {later}
 
 @ ddd | Domain-driven design | Architecture | 7 | java
 > Strategic design matters most: ubiquitous language, bounded contexts, context mapping.
@@ -285,6 +308,12 @@
 - Checking if an order can be paid
 - Sending the order confirmation
 : A repository works with the whole aggregate. The payment rule belongs in the Order itself.
+? 3 | How would you split an old monolith into bounded contexts?
+* Find the {language|words|terms} that changes meaning between teams, for example with {event storming}
+* Start with one context that has clear {edges|boundaries} and real {value|benefit}
+* Separate it {inside} the monolith first, including its {tables|data}
+* Put an {anti-corruption layer|translation} between new and old models
+* Move traffic over bit by bit: the {strangler} pattern
 
 @ api | API design | Architecture | 7 | java,go,fullstack
 > Nouns for resources, verbs from HTTP. GET is safe; GET, PUT and DELETE are idempotent; POST isn't unless you add a key.
@@ -326,6 +355,17 @@
 - DELETE
 - GET
 : PATCH isn't guaranteed to be either.
+? 1 | Which HTTP status codes do you use most, and when?
+* {200} for success and {201} when something was created
+* {400} when the request is wrong, {404} when the thing doesn't exist
+* {401} when we don't know who you are, {403} when you aren't {allowed|permitted}
+* {409} for a conflict with the current {state}
+* {500} for our own error, {503} when we are {overloaded|unavailable|down}
+? 1 | What makes an API RESTful?
+* URLs name {resources|resource}, not actions
+* HTTP {methods|method|verbs} say what to do
+* It is {stateless}: each request carries everything it needs
+* It uses standard {status codes|status} and {caching|cache}
 
 @ sysdesign | System design | Architecture | 8 | all
 > Method: requirements, estimates, API and data model, high-level design, deep dive, failures and bottlenecks. Leave time for the last one.
@@ -383,3 +423,14 @@
 - A user who follows many accounts
 - A user who reads the feed often
 : One post becomes millions of writes.
+? 1 | How do you structure a system design interview?
+* Ask about {requirements|requirement} and what is out of {scope}
+* {Estimate} users, requests and data size
+* Define the {API} and the {data model|tables}
+* Draw the {high-level|simple} design, then go {deep|deeper} on one or two parts
+* Finish with {bottlenecks|failures} and {trade-offs|tradeoffs}
+? 1 | What is the difference between scaling up and scaling out?
+* Up means a {bigger|larger} machine; out means {more} machines
+* Up is {simple|simpler|easy}, but has a {limit} and one point of failure
+* Out needs a {load balancer} and services that keep no {state|session}
+* Databases are {harder|hard}: use {replicas} for reads and {sharding|shards|partitions} for writes

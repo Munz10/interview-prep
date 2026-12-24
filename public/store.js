@@ -1,6 +1,6 @@
 // Progress lives in data/progress.json, saved through the local server.
 
-const EMPTY = { q: {}, skipped: {}, code: {}, stories: {}, mocks: [], days: {}, fixed: {}, settings: { model: '' } };
+const EMPTY = { q: {}, skipped: {}, session: null, code: {}, stories: {}, mocks: [], days: {}, fixed: {}, settings: { model: '' } };
 export let state = structuredClone(EMPTY);
 let rev = 0, timer = null, dirty = false, blocked = false, failing = false, onProblem = () => {};
 
@@ -72,7 +72,7 @@ export function nextReview(q, score, old = state.q[q.id]) {
   return { gap: old.gap, why: "you scored 80% or more, but it wasn't due yet, so the wait stays the same" };
 }
 
-// Returns a function that undoes it, for an answer saved by mistake.
+// Returns what `unrecord` needs to undo it, for an answer that is changed later.
 export function record(q, score, missed = []) {
   const old = state.q[q.id];
   const { gap } = nextReview(q, score);
@@ -81,11 +81,12 @@ export function record(q, score, missed = []) {
   const date = today();
   state.days[date] = (state.days[date] ?? 0) + 1;
   save();
-  return () => {
-    if (old) state.q[q.id] = old; else delete state.q[q.id];
-    if (--state.days[date] === 0) delete state.days[date];
-    save();
-  };
+  return { was: old ?? null, date };
+}
+export function unrecord(q, { was, date }) {
+  if (was) state.q[q.id] = was; else delete state.q[q.id];
+  if (!(--state.days[date] > 0)) delete state.days[date];
+  save();
 }
 
 export const isDue = q => state.q[q.id] && state.q[q.id].due <= today();

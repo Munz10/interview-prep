@@ -53,6 +53,27 @@
 - WHERE tenant_id = 5 AND created_at > '2026-01-01'
 - WHERE tenant_id = 5 ORDER BY created_at
 : The leading column is missing.
+? 1 | What is the difference between INNER JOIN and LEFT JOIN?
+* {INNER} keeps only rows that {match} in both tables
+* {LEFT} keeps {every|all} row from the first table
+* Columns with no match are filled with {NULL}
+* A filter on the right table in {WHERE} drops those rows again, so put it in {ON}
+? 1 | What do primary and foreign keys do?
+* A primary key {identifies|identify} each row: {unique} and never null
+* A foreign key must match a row in {another|the other|the parent} table
+* So the database {rejects|refuses|prevents} rows that point to nothing
+* PostgreSQL doesn't create an {index} on the foreign key column for you
+? 1 | What does ACID mean?
+* {Atomic|atomicity}: {all} of the changes happen, or none
+* {Consistent|consistency}: the {rules|constraints} still hold afterwards
+* {Isolated|isolation}: {concurrent|parallel} transactions don't disturb each other
+* {Durable|durability}: committed data survives a {crash}
+? 3 | How would you change a large, busy table without downtime?
+* {Expand} first: add the new column as {nullable}, so it is quick
+* Set a {lock_timeout|lock timeout}, because even a short lock can queue behind a long query
+* {Backfill|fill} old rows in small {batches}
+* Build indexes with {CONCURRENTLY}
+* Switch the code over, and {drop|remove} the old column in a later {release|deploy}
 
 @ oracle | Oracle and PL/SQL | Data | 5 | java
 > Every SQL statement inside a PL/SQL loop costs a context switch. Use set-based SQL, or BULK COLLECT and FORALL.
@@ -96,6 +117,12 @@
 - Rows with NULL names
 - All rows in the table
 : '' is NULL, and nothing equals NULL. Use IS NULL.
+? 3 | A PL/SQL job got slow overnight and the code didn't change. What do you check?
+* Compare the {execution plan|plan} from before and after
+* Check if the {statistics|stats} are old or were just refreshed
+* Look at data {volume|growth} and {skew} in the values
+* Look at what it {waits|wait} on, such as {locks|lock} or disk reads
+* A bind value can also lead to a plan that is wrong for {other} values
 
 @ mongo | MongoDB | Data | 5 | fullstack
 > Model for your queries: embed what is read together, reference what grows without limit or is shared.
@@ -153,6 +180,11 @@
 * Avoid one that only {increases|grows}, such as a timestamp, or use a {hashed|hash} key
 * Put it in your common {queries|filters}, so each goes to {one|a single|few} shard
 * Changing it later is {expensive|costly|hard|slow}
+? 1 | What is a document, and what is a collection?
+* A document is a {JSON|BSON} record with {fields|field} and nested data
+* A collection is a {group} of documents, like a {table}
+* Documents in one collection can have {different} fields
+* Every document has a {unique} `_id`
 
 @ redis | Redis and caching | Data | 5 | go,java
 > Cache-aside: read the cache, on a miss read the store and fill the cache with a TTL.
@@ -189,3 +221,8 @@
 - Blocks until memory frees up
 - Is written to disk only
 : Choose an LRU or LFU policy for a pure cache.
+? 1 | Why is Redis fast, and what do you use it for?
+* It keeps data in {memory|RAM}
+* Commands run one at a time on a {single} thread, so there is no {locking|lock}
+* Uses: {cache|caching}, sessions, {rate limits|rate limiting|counters} and queues
+* Data can be lost in a crash, depending on {RDB|snapshots} and {AOF|append-only} settings

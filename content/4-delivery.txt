@@ -28,6 +28,22 @@
 - CMD can only appear in the final stage
 - ENTRYPOINT is ignored in Kubernetes
 : Together, CMD supplies default arguments to ENTRYPOINT.
+? 1 | What is the difference between an image and a container?
+* An image is a {read-only|template} package with the app and what it needs
+* A container is a {running|live} instance of an image
+* One image can start {many|several} containers
+* Changes inside a container are {lost|gone} when it is removed, so keep data in a {volume}
+? 1 | What do the main lines in a Dockerfile do?
+* {FROM} picks the {base} image
+* {COPY} adds files, and {RUN} executes a command while building
+* {CMD|ENTRYPOINT} says what runs when the container {starts|start}
+* {EXPOSE} only documents a port; it doesn't {open|publish} it
+? 3 | How do you make a container image safer?
+* Use a {small|minimal|distroless} base image and a multi-stage build
+* Run as a {non-root|normal} user
+* {Scan} images for known {vulnerabilities|vulnerability}, and rebuild often
+* Never put {secrets|secret} in a layer; they stay in the {history}
+* At run time: {read-only} file system and drop Linux {capabilities}
 
 @ k8s | Kubernetes and Helm | Delivery | 6 | all
 > Control plane: API server, etcd, scheduler, controller manager. Nodes: kubelet, a container runtime, and usually kube-proxy.
@@ -93,6 +109,18 @@
 - DaemonSet
 - ReplicaSet
 : DaemonSet runs one Pod per node, for example a log agent.
+? 3 | Users see errors during every deployment. How do you find and fix it?
+* Check that the {readiness} probe passes only when the app can really {serve|handle} traffic
+* On {SIGTERM}, finish open requests before stopping
+* Add a short {preStop} wait, because {endpoints|endpoint} are removed with a delay
+* Set `maxUnavailable` to {zero|0} and keep enough {replicas}
+* Check that old and new versions work with the same {database|schema}
+? 3 | How do requests and limits affect scheduling and performance?
+* The {scheduler} places a Pod using its {requests|request}
+* Going over a CPU limit means {throttling|throttled}
+* Going over a memory limit means the container is {killed|OOMKilled}
+* They set the {QoS|quality of service} class, which decides who is {evicted} first
+* Set them from {measured|real} usage, not a guess
 
 @ cicd | CI/CD: Jenkins and GitHub Actions | Delivery | 7 | all
 > Continuous delivery keeps every change releasable, with a manual step. Continuous deployment releases it automatically.
@@ -139,6 +167,12 @@
 - It removes the need for staging
 - It avoids storing artifacts
 : Rebuilding per environment can pick up different dependencies.
+? 1 | What should happen in a pipeline after every push?
+* {Build} the code and check {formatting|lint|linting}
+* Run {unit} tests first, because they are {fast|quick}
+* Then {integration} tests and a {security|dependency} scan
+* Create {one} artifact, and use it in every environment
+* {Stop|fail} at the first problem and tell the {author|developer}
 
 @ aws | AWS basics | Delivery | 6 | all
 > ECR stores images. ECS runs containers the AWS way, EKS is managed Kubernetes, Fargate removes the servers from both.
@@ -174,6 +208,12 @@
 - Dedicated Hosts
 - Reserved Instances
 : Spot capacity can be reclaimed with two minutes' notice.
+? 3 | How would you design a small service on AWS to survive the loss of one availability zone?
+* Run it in at least {two|2} zones behind a {load balancer}
+* Use a {Multi-AZ} database with automatic {failover}
+* Keep no {state|session} on the instances
+* Leave enough {capacity} for one zone to carry the load
+* {Test} the failover, and know your {RTO|recovery time} and {RPO|data loss}
 
 @ observability | Observability | Delivery | 6 | go,java
 > Metrics tell you that something is wrong, traces where, logs why.
@@ -210,6 +250,11 @@
 - Reading application log files
 - Subscribing to a message broker
 : The Pushgateway is only for short batch jobs.
+? 1 | Logs, metrics and traces: what is each for?
+* {Metrics} are numbers over time: they show {that|when} something is wrong and trigger {alerts}
+* {Traces|trace} follow one {request} through the services: they show where
+* {Logs} give the {details|detail}: they explain why
+* A shared {trace ID|request ID|correlation ID} connects them
 
 @ testing | Testing | Delivery | 7 | all
 > Many fast unit tests, fewer integration tests, very few end-to-end tests.
@@ -252,6 +297,17 @@
 - Spy
 - Contract
 : A mock verifies interactions, a spy records them.
+? 1 | What is the test pyramid?
+* Many {unit} tests: fast and {small|cheap}
+* Fewer {integration} tests for the database, queue and API
+* Very few {end-to-end|e2e|UI} tests: slow and {fragile|brittle}
+* The shape is a guide: test where the {risk|bugs} is
+? 3 | How would you add tests to old code that has none?
+* Start where it {changes|breaks} most, not everywhere
+* Write {characterisation|characterization} tests that record what it does {now|today}
+* Find a {seam}: pass in dependencies such as the clock or the database
+* {Refactor} in small steps with those tests running
+* Every {bug} fix gets a test that failed {before|first}
 
 @ security | Web security | Delivery | - | java,go,fullstack
 > Encode output against XSS, use parameters against SQL injection, SameSite cookies and tokens against CSRF.
@@ -282,6 +338,22 @@
 - To stop the same key being used twice
 - To avoid logging the key by accident
 : A normal comparison stops at the first wrong character, so its timing gives hints.
+? 1 | What is the difference between authentication and authorisation?
+* Authentication checks {who} you are
+* Authorisation checks what you are {allowed|permitted} to do
+* Failures give {401} for the first and {403} for the second
+* Check permission on the {server} for every request, not only in the {UI|frontend|browser}
+? 1 | How does SQL injection work, and how do you stop it?
+* User input becomes part of the {query|SQL} and changes its meaning
+* Use {parameterised|parameterized|prepared} queries
+* Never build SQL by {joining|concatenating} strings
+* Give the database user only the {permissions|rights|privileges} it needs
+? 3 | How would you threat-model a new feature?
+* Draw the {data flow|data} and mark the {trust boundaries|boundaries}
+* Ask what can go {wrong} at each one, for example with {STRIDE}
+* Rank by {likelihood} and {impact}
+* Choose a {fix|control|mitigation} or accept the risk, and write down the {owner}
+* {Repeat|update} it when the design changes
 
 @ gitlinux | Git, Linux and Agile | Delivery | - | all
 > Rebase rewrites commits: fine on your own branch, not on a shared one.

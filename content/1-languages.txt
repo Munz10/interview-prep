@@ -98,6 +98,16 @@
 - Yes, provided the map has a single segment
 - No, ConcurrentHashMap is not thread-safe
 : Each call is atomic, but the pair isn't. Use `merge` or `compute`.
+? 1 | What is a race condition? Give a small example.
+* Two threads use the same {data|state|variable} and the result depends on the {timing|order}
+* Example: `count++` is a {read}, an add and a {write}, so updates can be lost
+* Fix it with a {lock|synchronized|mutex} or an {atomic|AtomicInteger} class
+* Or avoid sharing: use {immutable} objects or data that belongs to one thread
+? 1 | Why use an ExecutorService instead of creating threads yourself?
+* Creating a thread is {expensive|costly}, so a pool {reuses|reuse} them
+* It {limits|limit|caps} how many run at once
+* `submit` returns a {Future} for the result or the exception
+* You must {shut down|shutdown|close} it, or its threads can keep the program running
 
 @ spring | Spring Boot | Languages | 1 | java
 > The IoC container creates beans and injects dependencies. Prefer constructor injection: final fields, no hidden dependencies, easy tests.
@@ -211,6 +221,12 @@
 - Converts err to the type of target
 - Recovers from a panic first
 : `errors.As` is the one that extracts a type.
+? 3 | How does the Go scheduler run many goroutines on a few threads?
+* It uses G, M and P: {goroutines|goroutine}, OS {threads|thread} and logical {processors|processor}
+* {GOMAXPROCS} sets how many run Go code at the same time
+* Each P has a local {queue}, and an idle P {steals|steal} work from another
+* When a goroutine blocks in a {system call|syscall}, its P moves to another thread
+* Network waits use the {netpoller|poller|epoll}, so they don't hold a thread
 
 @ goconc | Go concurrency | Languages | 3 | go
 > Unbuffered channels synchronise sender and receiver. Buffered ones decouple them until the buffer is full.
@@ -256,6 +272,16 @@
 - Deadlocks between mutexes and channels
 - Goroutines that never finish
 : It only sees code that executes, so good concurrency tests matter.
+? 1 | What does the select statement do?
+* It waits on several {channel|channels} operations at once
+* If more than one is ready, it picks one at {random}
+* A {default} case makes it non-blocking
+* It is used for {timeouts|timeout} and {cancellation|cancel}, for example with `ctx.Done()`
+? 1 | Buffered or unbuffered channel: what is the difference?
+* An unbuffered send {blocks|waits} until a {receiver} takes the value
+* A buffered send blocks only when the buffer is {full}
+* Unbuffered also {synchronises|synchronizes|sync} the two goroutines
+* A buffer absorbs {bursts|spikes}, but it doesn't fix a consumer that is too {slow}
 
 @ python | Python | Languages | 2 | ai
 > Names are references. Mutable default arguments are created once and shared between calls.
@@ -301,6 +327,22 @@
 - asyncio
 - contextlib
 : Threads take turns under the GIL.
+? 1 | List, tuple, set and dict: when do you use each?
+* {List} for an ordered collection that you {change|modify}
+* {Tuple} for a fixed group of values; it is {immutable}
+* {Set} for {unique} values and fast membership checks
+* {Dict|dictionary} to look up a value by {key}
+? 1 | What does a with statement do?
+* It runs setup and {cleanup|clean-up} around a block
+* Cleanup runs even if there is an {exception|error}
+* It calls `{__enter__|enter}` and `{__exit__|exit}`
+* Typical uses are {files|file}, locks and database {connections|connection|transactions}
+? 3 | A FastAPI service is slow under load. How do you find the cause and fix it?
+* {Measure} first: latency per route and a {profiler|profile} such as py-spy
+* Look for {blocking} calls inside `async def`, which stop the {event loop}
+* Move CPU work to a {process|worker|queue} outside the request
+* Check the database: slow {queries|query} and the {connection pool|pool} size
+* Then add worker {processes|workers} or replicas, and load {test} again
 
 @ js | JavaScript | Languages | 4 | fullstack
 > Microtasks (promises) all run before the next task (timers, events).
@@ -340,6 +382,22 @@
 - 5 and 5
 - 0 and 0
 : `??` keeps 0, because 0 is not null or undefined.
+? 1 | What is the difference between var, let and const?
+* `var` has {function} scope; `let` and `const` have {block} scope
+* `const` can't be {reassigned|reassign}, but an object it holds can still {change|be changed}
+* `let` and `const` can't be used {before} their line; `var` is {undefined} there
+* Use {const} by default and {let} when the value changes
+? 1 | What is the difference between == and ===?
+* `==` {converts|coerces|convert} types before comparing
+* `===` compares value and {type} without converting
+* Objects are compared by {reference}, not by content
+* Prefer {strict|===|triple}, because the conversion rules cause surprises
+? 3 | A page gets slower the longer it stays open. How do you find and fix the leak?
+* Take {heap snapshots|heap snapshot|snapshots} before and after an action, and {compare} them
+* Look for {detached} DOM nodes and the {retainers|references|reference} that keep them
+* Usual causes are {listeners|listener}, {timers|timer|setInterval} and subscriptions that are never removed
+* Also {caches|cache|arrays} that grow without a limit
+* Clean up when the view goes away, for example with an {AbortController} or an effect's {cleanup}
 
 @ ts | TypeScript | Languages | 4 | fullstack
 > Types are structural and erased at build time. Validate external data at runtime.
@@ -398,6 +456,12 @@
 - It converts the value into a User
 - It throws an error on a wrong shape
 : A type assertion is erased. Use a schema or a type guard to check real data.
+? 3 | What are mapped and conditional types? Give a use for each.
+* A mapped type builds a new type from the {keys|properties} of another, such as `Partial`
+* A conditional type {chooses|picks|selects} a type with `T extends U ? X : Y`
+* `infer` {extracts|extract|pulls out} a type from inside another, such as a function's return type
+* Use them to keep types in {sync} with one {source}, such as an API schema
+* Stop when they are hard to {read}; a plain type is often {better|clearer|simpler}
 
 @ node | Node.js | Languages | 4 | fullstack
 > One thread runs your JavaScript. libuv handles I/O, with a small thread pool for file system, DNS lookup and crypto.
@@ -455,6 +519,12 @@
 - It returns before the file has been read
 - It leaves the file open after each request
 : The one JavaScript thread waits for the disk. Use the promise version, or read the file once at startup.
+? 3 | How do you shut a Node service down without losing requests?
+* Listen for {SIGTERM}
+* Fail the {readiness} check, so no new traffic is sent
+* Call `server.close()` to stop new {connections} and finish the ones {in progress|in flight|open}
+* Close {database|queue} connections after the requests finish
+* Force an exit after a {timeout|deadline} shorter than the platform's own limit
 
 @ react | React and Next.js | Languages | 4 | fullstack
 > State changes trigger a render; React compares trees and updates the DOM. Keys give list items identity.
@@ -505,6 +575,11 @@
 - Runs only after the first render
 - Runs without a dependency list
 : Use it to measure or scroll without a visible flicker.
+? 1 | What is the difference between props and state?
+* {Props} are passed in by the {parent}
+* {State} belongs to the component and can {change} over time
+* A component must not {change|modify|mutate} its props
+* {Lift} state to the closest common parent when two components need it
 
 @ dsa | Data structures and algorithms | Languages | - | all
 > Say the brute force first with its cost, then improve it. Name the time and space complexity before you're asked.
@@ -574,6 +649,22 @@
 - Two stacks
 - One queue
 : A max-heap holds the lower half and a min-heap the upper half. Adding is O(log n), and reading the median is O(1).
+? 1 | What does Big O tell you, and what does it leave out?
+* How time or memory {grows|grow} as the {input} gets larger
+* It ignores {constants|constant} and smaller terms
+* It is usually given for the {worst} case, but {average|amortised|amortized} matters too
+* So for small inputs a "slower" algorithm can be {faster|quicker}
+? 1 | How does a hash table work, and when is it slow?
+* A {hash} function turns the key into a {position|index|bucket}
+* Insert and lookup take {constant|O(1)} time on average
+* {Collisions|collision} are handled by chaining or probing
+* With many collisions it becomes {linear|O(n)}
+? 3 | How would you find the shortest route in a weighted graph?
+* {Dijkstra} when all weights are zero or {positive|more than zero}
+* It takes the closest unvisited node from a {priority queue|heap}, and updates its neighbours
+* With a heap it costs about {O((V + E) log V)|E log V|log}
+* {Bellman-Ford|Bellman Ford} handles {negative} weights and finds negative cycles
+* {A*|A star} is faster when you have a good {estimate|heuristic} of the distance left
 
 @ html | HTML and CSS | Languages | - | fullstack
 > Use the element that means what you need: `button` for actions, `a` for links, `label` for form fields.

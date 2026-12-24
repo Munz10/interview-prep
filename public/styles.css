@@ -112,6 +112,7 @@ kbd { font: 700 .85rem JetBrains, monospace; border: 1px solid currentColor; bor
 a.card:hover { border-color: var(--link); } a.card:hover strong { text-decoration: underline; }
 .card.empty { background: transparent; border-style: dashed; color: var(--soft); }
 .resume { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; align-items: center; justify-content: space-between; max-width: 60rem; padding: .9rem 1.1rem; background: var(--sheet); border-left: 5px solid var(--marigold); } .resume p { margin: 0; }
+.cards + h2 { margin-top: 1rem; } .lead .resume { margin: 1.2rem 0; }
 .track { margin-bottom: 1.8rem; max-width: 54rem; } .track p { margin: .5rem 0 0; }
 .bar { display: flex; height: .5rem; border-radius: 1rem; overflow: hidden; background: var(--none); } .bar .answered { background: var(--strong); } .bar .skipped { background: var(--marigold); }
 .track ol { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; padding: 0; margin: .8rem 0 0; }

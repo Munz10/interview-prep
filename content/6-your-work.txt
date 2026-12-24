@@ -141,3 +141,15 @@
 - Ship the quick version and mention the debt later
 - Ask your manager to decide for the customer
 : State the trade-off openly and let them choose.
+? 3 | A customer says your integration is losing records, and they go live tomorrow. What do you do?
+* {Confirm} it with real examples: which {records|record}, and since when
+* {Compare|reconcile} counts at each step to find where they disappear
+* Tell the customer what you {know}, what you don't, and when the next {update} is
+* Stop the loss first, then {replay|recover|resend} what is missing
+* Agree together on going {live} or not, with a {rollback|fallback} plan
+? 3 | A customer wants a custom feature that doesn't fit the product. How do you handle it?
+* Find the {problem|need} behind the request
+* Check if {configuration|settings|existing} features already solve it
+* Ask if {other|more} customers need it, and bring that to the {product} team
+* If you build it, keep it {separate|outside} the core and agree who {maintains|supports|owns} it
+* Say {no} clearly when it is right, and offer an {alternative|option}

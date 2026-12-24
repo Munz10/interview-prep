@@ -1,6 +1,6 @@
 # Interview Prep
 
-A local app for practising software engineering interviews. You answer questions, it checks your answer against key points, and it brings each question back when you are due to review it. It covers 49 topics with 283 open questions, 81 multiple-choice questions and 39 coding tasks.
+A local app for practising software engineering interviews. You answer questions, it checks your answer against key points, and it brings each question back when you are due to review it. It covers 49 topics with 345 open questions, 81 multiple-choice questions and 39 coding tasks.
 
 - **Questions** on languages, data, architecture, delivery, AI and computer science basics
 - **Coding tasks** in JavaScript and SQL that run and are tested in the browser
@@ -24,7 +24,7 @@ It opens http://localhost:4321. Keep the window open while you use it, and press
 |---|---|
 | Today | Follow three daily steps (review, learn, code), and see your weakest topics and a readiness map |
 | Learn | Read short notes, search, and open model answers |
-| Practice | Write answers and get scored against key points. Skip a question and come back to it later |
+| Practice | Write answers and get scored against key points. Choose a level, skip a question and come back to it, or continue an unfinished set after a restart |
 | Code | Solve JavaScript and SQL tasks with tests; write Go, Java and Python against a checklist |
 | Mock interview | Take a timed interview for one of five roles, scored at the end |
 | Your work | Practise talking about your projects and job, and check the points that could catch you out |

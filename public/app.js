@@ -1,5 +1,5 @@
 import { parseContent, checkPoints } from './parse.js';
-import { state, load, save, record, nextReview, isDue, strength, today, replaceState } from './store.js';
+import { state, load, save, record, unrecord, nextReview, isDue, strength, today, replaceState } from './store.js';
 import { runJs, runSql, tableRows } from './runner.js';
 import { CHALLENGES as ALL_TASKS, SQL_TABLES } from '/content/challenges.js';
 import { PLAN as FULL_PLAN, STORIES, ROLES as ALL_ROLES } from '/content/plan.js';
@@ -59,10 +59,10 @@ function route() {
   cleanup();
   cleanup = () => {};
   pageToken++;
-  const [name = '', arg] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const [name = '', arg, more] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const show = PAGES[name] ?? todayPage;
   drawNav(name === 'topic' ? (byId[arg]?.group === 'Your work' ? 'work' : 'learn') : name);
-  show(arg);
+  show(arg, more);
 }
 
 // ----- Today -----
@@ -103,6 +103,7 @@ function todayPage() {
       <p>${s.done === 0
         ? 'Work down this list each day. It takes about 30 minutes. <a href="#/help">See how the app works</a> first if you are new to it.'
         : `You've answered ${s.done} of ${s.all} questions. Overall readiness is ${pct(s.ready)}. <a href="#/help">What does this mean?</a>`}</p>
+      ${resumeBanner()}
       <ol class="steps">${steps.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><div><h2>${esc(x.title)}</h2><p>${esc(x.text)}</p></div>${x.done ? `<span class="good">${x.label ?? 'Done'}</span>` : `<a class="btn${i === next ? ' primary' : ''}" href="${x.href}">${x.button}</a>`}</li>`).join('')}</ol>
       <div class="inline"><label>Week of your study plan<select id="week">${PLAN.map(w => `<option value="${w.week}"${w === week ? ' selected' : ''}>Week ${w.week}: ${esc(w.revise)}</option>`).join('')}</select></label></div>
       <p>${next === -1 ? 'Want to do more?' : 'Have more time?'} <a href="#/mock">Take a mock interview</a> or <a href="#/practice/mixed">answer 10 mixed questions</a>.</p>
@@ -168,11 +169,12 @@ function topicPage(id) {
     <p class="back"><a href="#/${t.group === 'Your work' ? 'work' : 'learn'}">${t.group === 'Your work' ? 'Your work' : 'All topics'}</a></p>
     <h1>${esc(t.title)}</h1>
     <div class="actions"><a class="btn primary" href="#/practice/${t.id}">Practise this topic</a><span>${s.done} of ${s.all} answered, readiness ${pct(s.ready)}</span></div>
+    <p class="chips">Or one level: ${levelCounts(t).map(x => `<a href="#/practice/${t.id}/${x.n}">${LEVELS[x.n]}, ${x.done} of ${x.all} answered</a>`).join('')}</p>
     ${t.pitch ? `<section><h2>Say it in 30 seconds</h2><p class="pitch">${rich(t.pitch)}</p></section>` : ''}
     ${t.cautions.length ? `<section><h2>Check before the interview</h2>${cautionList(t.cautions)}</section>` : ''}
     ${t.notes.length ? `<section><h2>Know this first</h2><ul class="notes">${t.notes.map(n => `<li>${rich(n)}</li>`).join('')}</ul></section>` : ''}
     <section><h2>Questions and answers</h2><p class="hint">Try to answer in your head before you open one.</p>
-      ${t.questions.map(q => `<details><summary>${rich(q.text)}${state.q[q.id] ? ` <small>last score ${pct(state.q[q.id].score)}, ${isDue(q) ? 'due now' : `back on ${day(state.q[q.id].due)}`}</small>` : ''}</summary>${answerHtml(q)}</details>`).join('')}
+      ${[...t.questions].sort((a, b) => (a.kind === 'choice') - (b.kind === 'choice') || a.level - b.level).map(q => `<details><summary>${rich(q.text)} <small>${q.kind === 'open' ? LEVELS[q.level] : 'Multiple choice'}</small>${state.q[q.id] ? ` <small>last score ${pct(state.q[q.id].score)}, ${isDue(q) ? 'due now' : `back on ${day(state.q[q.id].due)}`}</small>` : ''}</summary>${answerHtml(q)}</details>`).join('')}
     </section>
     ${tasks.length ? `<section><h2>Code it</h2><ul class="rows">${tasks.map(c => `<li><a href="#/code/${c.id}">${esc(c.title)}</a><span>${state.code[c.id]?.passed ? 'Solved' : LEVELS[c.level]}</span></li>`).join('')}</ul></section>` : ''}
     ${t.links.length ? `<section><h2>Read more</h2><p class="hint">These links need the internet.</p><ul class="notes">${t.links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join('')}</ul></section>` : ''}`);
@@ -230,7 +232,7 @@ function helpPage() {
     <section><h2>What readiness means</h2>
       <p>Readiness is your average score over all ${count}, and a question you haven't answered counts as 0. So it starts low, and that is normal. It rises as you answer more questions, and it dips a little when new ones are added.</p></section>
     <section><h2>Behind the scenes</h2><ul class="notes">
-      <li><code>start.bat</code> starts a small Python server on your laptop. Keep its window open while you use the app.</li>
+      <li><code>start.bat</code> starts a small Python server on your laptop. Keep its window open while you use the app. You can close it or restart the laptop at any time: your progress, and any set you haven't finished, will be there next time.</li>
       <li>Your browser gets the pages and questions from that server. The questions are plain text files in the <code>content</code> folder.</li>
       <li>Word matching happens in your browser. Gemini scoring goes through the server, which keeps your key. The server saves the result in <code>data/progress.json</code>, which is created the first time you save something.</li>
       <li>Nothing goes to the internet unless you open an outside link or set up Gemini. With Gemini, your typed answers to general questions go to Google. On its free plan, Google may use them and people may read them, so leave out private details.</li>
@@ -245,12 +247,13 @@ function helpPage() {
 }
 
 // ----- Practice -----
-function practicePage(arg) {
-  if (arg) return startSession(arg);
+const levelCounts = t => [1, 2, 3].map(n => { const qs = t.questions.filter(q => q.kind === 'open' && q.level === n); return { n, all: qs.length, done: qs.filter(q => state.q[q.id]).length }; }).filter(x => x.all);
+function practicePage(arg, level) {
+  if (arg) return startSession(arg, level);
   const count = f => questions.filter(f).length;
   const card = (href, title, text, n) => `<li>${n ? `<a class="card" href="#/practice/${href}">` : '<div class="card empty">'}<b>${n}</b><strong>${title}</strong><span>${text}</span>${n ? '</a>' : '</div>'}</li>`;
   page(`<h1>Practice</h1><p>Write your answer, then compare it with the key points. Your score decides when the question comes back.</p>
-    ${session ? `<div class="resume"><p><b>You have a set in progress.</b> ${session.items.filter(x => x.status === 'answered').length} of ${session.items.length} answered.</p><a class="btn primary" href="#/practice/resume">Continue</a></div>` : ''}
+    ${resumeBanner()}
     <ul class="cards">
       ${card('due', 'Due for review', 'Your past scores scheduled these for today', count(isDue))}
       ${card('skipped', 'Skipped questions', 'You skipped these and have not answered them since', count(q => state.skipped[q.id]))}
@@ -259,16 +262,39 @@ function practicePage(arg) {
       ${card('mixed', 'Mixed set', 'Ten questions: due first, then new ones', Math.min(10, questions.length))}
       ${card('quiz', 'Quick quiz', 'Fifteen multiple-choice questions at most', Math.min(15, count(q => q.kind === 'choice')))}
     </ul>
+    <h2>By level</h2>
+    <p>New to this, or a while since you used it? Start with Basic. Each set has up to ten questions from all topics, new ones first.</p>
+    <ul class="cards">${Object.entries({ 1: 'What it is and why it is used', 2: 'How you use it and what goes wrong', 3: 'Design, trade-offs and hard problems' }).map(([n, text]) => {
+      const all = questions.filter(q => q.kind === 'open' && q.level === Number(n));
+      return `<li><a class="card" href="#/practice/level/${n}"><b>${all.length}</b><strong>${LEVELS[n]}</strong><span>${text}</span><span>${all.filter(q => state.q[q.id]).length} answered</span></a></li>`;
+    }).join('')}</ul>
     <h2>One topic</h2>
-    <form id="pick" class="inline"><label>Topic<select>${[...new Set(topics.map(t => t.group))].map(g => `<optgroup label="${g}">${topics.filter(t => t.group === g).map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select></label><button class="btn primary">Practise</button></form>`);
-  $('#pick').addEventListener('submit', e => { e.preventDefault(); location.hash = `#/practice/${$('select', e.target).value}`; });
+    <form id="pick" class="inline"><label>Topic<select>${[...new Set(topics.map(t => t.group))].map(g => `<optgroup label="${g}">${topics.filter(t => t.group === g).map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Level<select name="level"><option value="">All, basic first</option></select></label><button class="btn primary">Practise</button></form>`);
+  const [topic, pick] = main.querySelectorAll('#pick select');
+  const levels = () => { pick.innerHTML = `<option value="">All, basic first</option>${levelCounts(byId[topic.value]).map(x => `<option value="${x.n}">${LEVELS[x.n]} (${x.all})</option>`).join('')}`; };
+  topic.addEventListener('change', levels);
+  levels();
+  $('#pick').addEventListener('submit', e => { e.preventDefault(); location.hash = `#/practice/${topic.value}${pick.value && `/${pick.value}`}`; });
 }
 
-// The set being practised. It stays in memory, so leaving the page doesn't lose typed answers.
-let session = null;
+// The unfinished set is saved with the progress, so it survives a reload or a restart.
+const pack = ({ q, options, picked, ...rest }) => ({ ...rest, id: q.id, options: options?.map(o => o.text), picked: picked?.text });
+function unpack({ id, options, picked, ...rest }) {
+  const q = questions.find(x => x.id === id), find = text => q.options?.find(o => o.text === text);
+  if (!q || options?.some(text => !find(text))) return [];  // the question was edited or removed
+  return [{ ...rest, q, options: options?.map(find), picked: picked && find(picked) }];
+}
+const resumeBanner = () => {
+  const items = state.session?.items;
+  return items ? `<div class="resume"><p><b>You have a set in progress.</b> ${items.filter(x => x.status === 'answered').length} of ${items.length} answered. Your typed answers are saved.</p><a class="btn primary" href="#/practice/resume">Continue</a></div>` : '';
+};
 
-function startSession(kind) {
-  if (kind === 'resume' && session) return session.open();
+function startSession(kind, level) {
+  if (kind === 'resume') {
+    const items = state.session?.items.flatMap(unpack) ?? [];
+    if (items.length) return runSession(items, Math.min(state.session.at, items.length - 1), state.session.items.length === items.length ? state.session.latest : -1);
+    state.session = null;
+  }
   const fresh = shuffle(questions.filter(q => !state.q[q.id]));
   const due = shuffle(questions.filter(isDue));
   const sets = {
@@ -276,15 +302,26 @@ function startSession(kind) {
     skipped: () => questions.filter(q => state.skipped[q.id]),
     weak: () => questions.filter(q => state.q[q.id]?.score < 0.6).sort((a, b) => state.q[a.id].score - state.q[b.id].score),
     new: () => fresh.slice(0, 10),
+    level: () => [...fresh, ...shuffle(questions.filter(q => state.q[q.id]))].filter(q => q.kind === 'open' && q.level === Number(level)).slice(0, 10),
     mixed: () => { const first = [...due, ...fresh]; return (first.length >= 10 ? first : [...first, ...shuffle(questions.filter(q => !first.includes(q)))]).slice(0, 10); },
     quiz: () => shuffle(questions.filter(q => q.kind === 'choice')).slice(0, 15),
   };
-  const list = sets[kind] ? sets[kind]() : byId[kind] ? [...byId[kind].questions].sort((a, b) => a.level - b.level) : [];
+  const list = sets[kind] ? sets[kind]() : byId[kind] ? byId[kind].questions.filter(q => !level || (q.kind === 'open' && q.level === Number(level))).sort((a, b) => a.level - b.level) : [];
   if (!list.length) return page('<h1>Nothing here right now</h1><p><a href="#/practice">Choose another set</a></p>');
 
-  const items = list.map(q => ({ q, status: 'todo', draft: '' }));  // status: todo, skipped or answered
+  if (state.session?.items.some(x => x.status !== 'answered' && x.draft.trim()) && !confirm('Start a new set? The set in progress has typed answers that are not scored yet. They will be lost.')) {
+    location.hash = '#/practice';
+    return;
+  }
+  runSession(list.map(q => ({ q, status: 'todo', draft: '' })));
+  // From here the address means "this set", so reloading the page continues it.
+  shownHash = '#/practice/resume';
+  history.replaceState(null, '', shownHash);
+}
+
+// Each item's status is todo, skipped or answered. `latest` is the last question answered.
+function runSession(items, start = 0, latest = -1) {
   const left = () => items.filter(x => x.status !== 'answered');
-  let latest = -1;  // the last question answered
   const bind = () => main.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => open(Number(b.dataset.go))));
 
   // New questions first, then the skipped ones further on. When neither is left, show the summary.
@@ -295,7 +332,8 @@ function startSession(kind) {
   };
   const open = i => {
     const it = items[i];
-    session = { items, open: () => open(i) };
+    const keep = () => { state.session = { items: items.map(pack), at: i, latest }; save(); };
+    keep();
     drawNav('practice');
     const head = () => `${track(items, i)}${qHead(it.q, `Question ${i + 1} of ${items.length}`, it.status === 'answered' ? it.was : undefined)}`;
     const view = {
@@ -304,15 +342,17 @@ function startSession(kind) {
       back: latest >= 0 && latest !== i ? `<button class="btn quiet" data-go="${latest}">Back to last answer</button>` : '',
       last: left().every(x => x === it),
       bind,
+      keep,
       next: () => next(i),
-      answered: () => { it.status = 'answered'; latest = i; },
+      answered: () => { it.status = 'answered'; latest = i; keep(); },
       skip: () => { it.status = 'skipped'; state.skipped[it.q.id] = true; save(); next(i); },
     };
     (it.q.kind === 'choice' ? askChoice : it.judged ? showPoints : askQuestion)(it, view);
   };
   const summary = () => {
     const open = left(), done = items.filter(x => x.status === 'answered');
-    session = null;
+    state.session = open.length ? { items: items.map(pack), at: items.indexOf(open[0]), latest } : null;
+    save();
     drawNav('practice');
     const row = (x, text) => `<li><button class="link" data-go="${items.indexOf(x)}">${rich(x.q.text)}</button><span>${text}</span></li>`;
     page(`${track(items, -1)}
@@ -323,7 +363,7 @@ function startSession(kind) {
       ${done.length ? `<section><h2>Answered</h2><p class="hint">Open one to look at it again or change it.</p><ul class="rows">${done.map(x => row(x, pct(x.score))).join('')}</ul></section>` : ''}`);
     bind();
   };
-  open(0);
+  open(start);
 }
 
 // Progress through a set. Each number opens that question; long sets only show the bar.
@@ -346,7 +386,7 @@ function askQuestion(it, view) {
   view.bind();
   const box = $('#answer');
   box.focus();
-  box.addEventListener('input', () => (it.draft = box.value));
+  box.addEventListener('input', () => { it.draft = box.value; view.keep(); });
   $('#check').onclick = () => (box.value.trim() ? checkAnswer(it, view) : toast('Write an answer first, or choose "Skip for now".'));
   if ($('#skip')) $('#skip').onclick = view.skip;
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#check').click(); });
@@ -355,6 +395,7 @@ async function checkAnswer(it, view) {
   const answer = it.draft, judged = await judge([{ q: it.q, answer }]);
   if (!judged) return;
   Object.assign(it, { answer, judged: judged[0], hits: null });
+  view.keep();
   showPoints(it, view);
 }
 
@@ -407,7 +448,7 @@ function showPoints(it, view) {
   view.bind();
   const draw = () => {
     const h = readChecks($('#points')), score = share(h), level = score >= 0.8 ? 'strong' : score >= 0.5 ? 'mid' : 'weak';
-    if (it.status !== 'answered') it.hits = h;
+    if (it.status !== 'answered') { it.hits = h; view.keep(); }
     $('#result').className = `result ${level}`;
     $('#score').textContent = pct(score);
     $('#verdict').textContent = `${h.filter(Boolean).length} of ${h.length} points. ${{ strong: 'Strong answer.', mid: 'Good start. See what is missing below.', weak: 'This one needs more work. Read the points below.' }[level]}`;
@@ -421,9 +462,9 @@ function showPoints(it, view) {
   if (judged.failed) $('#again').onclick = () => checkAnswer(Object.assign(it, { draft: answer }), view);
   $('#next').onclick = () => {
     const hits = readChecks($('#points'));
-    it.undo?.();
+    if (it.saved) unrecord(q, it.saved);
     Object.assign(it, { hits, score: share(hits), was: state.q[q.id] ?? null });
-    it.undo = record(q, it.score, missedOf(hits));
+    it.saved = record(q, it.score, missedOf(hits));
     view.answered();
     view.next();
   };

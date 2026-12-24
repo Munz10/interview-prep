@@ -27,6 +27,22 @@
 - It has high recall on the fraud cases
 - It is overfitting the fraud cases
 : Look at precision and recall for the rare class.
+? 1 | What is the difference between supervised and unsupervised learning?
+* Supervised learning uses {labelled|labeled} data
+* It predicts a {class|category} or a {number|value}
+* Unsupervised learning finds {structure|patterns|groups} without labels
+* Examples: spam detection against {clustering|cluster} customers
+? 1 | Why split data into training, validation and test sets?
+* {Training|train} data fits the model
+* {Validation} data chooses settings and tells you when to {stop}
+* {Test} data is used {once}, to estimate real performance
+* Tuning on the test set makes the result too {optimistic|good}
+? 3 | A model does well offline, but the business number doesn't move. What do you check?
+* Does the offline {metric} match the business {goal|outcome}?
+* Compare live {inputs|input|features} with the training data
+* Check that predictions are {used|acted on}, and arrive in {time}
+* Was the {A/B test|experiment} large and long enough?
+* Look at results by {segment|group}, not only the {average}
 
 @ dl | Deep learning: TensorFlow and PyTorch | AI | 8 | ai
 > PyTorch loop: `zero_grad`, forward, loss, `backward`, `step`. Switch `train()` and `eval()`, and use `no_grad` for inference.
@@ -58,6 +74,17 @@
 - Remove the validation set
 - Increase dropout to 0.9
 : Also check for bad inputs, log(0) and exploding gradients.
+? 1 | What do the loss function and the learning rate do?
+* The loss measures how {wrong|far} the predictions are
+* Training {lowers|reduces|minimises} it by following the {gradient|gradients}
+* The learning rate sets the {size} of each {step|update}
+* Too high and it {diverges|jumps|explodes}; too low and it is {slow}
+? 3 | Explain attention, and why transformers replaced RNNs for text.
+* Each token makes a {query}, a {key} and a value
+* The query is compared with every key, and the scores become {weights|weight} through a {softmax}
+* So every token can look at any other {directly}, however far apart
+* Training runs in {parallel}, while an RNN goes {step by step|one step at a time}
+* The cost grows with the {square|quadratic} of the length
 
 @ cv | Computer vision | AI | 8 | ai
 > YOLO detects in one pass: boxes, classes and confidence together. Non-maximum suppression removes overlapping boxes.
@@ -109,6 +136,12 @@
 - Adding a slight blur
 - Rotating by two degrees
 : Mirrored text never appears on a real plate, so the model would learn something false.
+? 3 | Your detector works in tests but misses objects on the live camera. What do you do?
+* Collect the {frames|images} where it fails and {group|sort} them by cause
+* Compare the {lighting|light}, angle and {resolution|size} with the training data
+* Check that {preprocessing|pre-processing} is the same in both places
+* {Label} real camera images and {retrain|fine-tune} with them
+* Keep a {test} set from the live camera, so you can {measure} progress
 
 @ llm | LLM applications | AI | - | ai,fde
 > Tokens drive cost, latency and limits. Stream for perceived speed.
@@ -151,6 +184,22 @@
 - The output is always identical across providers
 - The model stops at the first token
 : It reduces variation; it doesn't guarantee truth or bit-identical output.
+? 1 | What are tokens and the context window?
+* A token is a {piece|part|chunk} of text, often less than a {word}
+* The context window is the {maximum|most|limit} the model can read at once
+* It includes the {prompt|input}, the history and the {answer|output}
+* Tokens decide {cost|price} and {speed|latency}
+? 1 | What is a hallucination, and how do you reduce it?
+* The model states something {false|wrong|made up} with confidence
+* Give it the {source|documents|context} and ask it to answer only from that
+* Let it say it {doesn't know|does not know|is not sure}
+* Ask for {citations|quotes|references} and {check|verify} them in code
+? 3 | How would you design an agent that can take actions safely?
+* Give it a few narrow {tools|tool} with {validated|checked} inputs
+* Use the {user's|user} permissions, not a powerful {shared|admin} account
+* Ask a person to {confirm|approve} anything that can't be {undone|reversed}
+* Limit {steps|step}, time and {cost|money}
+* {Log} every call, and treat text from tools as {data|untrusted}, not instructions
 
 @ rag | RAG and vector search | AI | - | ai,fde
 > Pipeline: chunk, embed, index, retrieve, rerank, generate, cite. Most failures are retrieval failures.
@@ -199,6 +248,17 @@
 - It rounds vectors to whole numbers
 - It ignores vectors added after the build
 : Raise `ef_search` for more recall at more latency.
+? 1 | What is an embedding?
+* A list of {numbers} (a {vector}) that stands for the meaning of a text
+* Texts with a {similar} meaning are {close|near} together
+* Compare them with {cosine|distance}
+* Questions and documents must use the {same} model
+? 3 | Your RAG assistant must only show documents a user may see. How do you build that?
+* Store the {permissions|access|ACL} with each {chunk}
+* {Filter} in the search query, {before} the text reaches the model
+* Never rely on the {prompt} to hide things
+* {Update} access quickly when permissions change
+* Keep {caches|cache} separate per user or group, and {test} with a user who has no access
 
 @ mlops | MLOps | AI | 8 | ai
 > Version code, data, model and config together. Monitor inputs and predictions, since labels arrive late or never.

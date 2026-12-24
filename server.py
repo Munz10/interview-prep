@@ -396,7 +396,8 @@ def main():
         print("Otherwise set PORT to another number and start again.")
         return 1
     print(f"Interview Prep is running at {url}")
-    print("Keep this window open. Press Ctrl+C to stop.", flush=True)
+    print(f"Your progress is saved in {DATA}")
+    print("Keep this window open while you use the app. Closing it does not lose your progress.", flush=True)
     if "--open" in sys.argv:
         webbrowser.open(url)
     try:
