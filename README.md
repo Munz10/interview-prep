@@ -35,7 +35,9 @@ It opens http://localhost:4321. Keep the window open while you use it, and press
 
 ## How scoring works
 
-Each open question has 3 to 5 key points. The app ticks a point when at least half of its key terms are in your answer, and at least two if it has more than one. This is word matching, so correct the ticks yourself. Your score is the share of points ticked.
+Each open question has 3 to 5 key points. The app ticks a point when enough of its key terms are close together in your answer: at least half, and at least two if it has more than one. A point with one key term also needs another word from the point nearby. If your answer seems to say the opposite, or covers only part of a point, the point stays unticked with a note that says why.
+
+This is word matching, so it can't tell when the right words are used in the wrong way, and it misses some answers in other words. Correct the ticks yourself. Your score is the share of points ticked.
 
 A score of 80% or more brings the question back after 3 days, then 8, 20 and 50. Scores of 50 to 79% come back after 2 days, and lower ones tomorrow. Repeating a question before it is due doesn't lengthen the gap. Readiness counts unanswered questions as zero.
 

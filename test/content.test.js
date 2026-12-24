@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { parseContent, matchPoints, partlyMatched } from '../public/parse.js';
+import { parseContent, matchPoints } from '../public/parse.js';
 import { CHALLENGES } from '../content/challenges.js';
 import { PLAN, ROLES } from '../content/plan.js';
 
@@ -25,7 +25,7 @@ test('open questions have scorable points, and their own text covers them', () =
     for (const p of q.points) {
       assert.ok(p.terms.length, `no {term} in: ${p.plain}`);
       assert.ok(!/[{}]/.test(p.plain), `stray brace: ${p.plain}`);
-      assert.deepEqual(matchPoints([p], p.plain), [true], p.plain);
+      assert.deepEqual(matchPoints([p], p.plain, q.text), [true], p.plain);
     }
   }
 });
@@ -45,19 +45,10 @@ test('plan, roles and challenges point to real topics', () => {
 });
 
 test('matching ignores unrelated text and short false hits', () => {
-  const p = [{ terms: [['I/O', 'io']] }];
+  const p = [{ plain: 'Good for I/O work', terms: [['I/O', 'io']] }];
   assert.deepEqual(matchPoints(p, 'an iota of difference'), [false]);
   assert.deepEqual(matchPoints(p, 'good for I/O work'), [true]);
   assert.deepEqual(matchPoints(p, ''), [false]);
-});
-
-test('one stray word is not enough for a point with two terms', () => {
-  const p = [{ terms: [['linked list'], ['red-black tree', 'tree']] }];
-  assert.deepEqual(matchPoints(p, 'apple tree'), [false]);
-  assert.deepEqual(partlyMatched(p, 'apple tree'), [true]);
-  assert.deepEqual(matchPoints(p, 'a linked list that becomes a tree'), [true]);
-  assert.deepEqual(partlyMatched(p, 'a linked list that becomes a tree'), [false]);
-  assert.deepEqual(partlyMatched(p, ''), [false]);
 });
 
 console.log(`${topics.length} topics, ${questions.filter(q => q.kind === 'open').length} open questions, ${questions.filter(q => q.kind === 'choice').length} multiple choice, ${CHALLENGES.length} coding tasks`);

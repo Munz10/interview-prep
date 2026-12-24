@@ -64,6 +64,10 @@ export function parseContent(files) {
   return { topics, errors };
 }
 
+// ----- Matching answers to key points -----
+// This compares words, so it can't tell if an answer is true. It aims to tick only when the evidence is good, and
+// to say why when it isn't sure. test/scoring.test.js lists the kinds of answer it must handle.
+
 const norm = s => ` ${s.toLowerCase().replace(/[’`]/g, m => (m === '’' ? "'" : '')).replace(/[\s\-–/]+/g, ' ')} `;
 const isWord = c => /[a-z0-9]/.test(c);
 
@@ -80,20 +84,67 @@ function has(answer, form) {
   return false;
 }
 
-// How many of each point's marked terms appear in the answer.
-function countTerms(points, answer) {
-  const a = norm(answer);
-  return points.map(p => (a.trim() ? p.terms.filter(forms => forms.some(f => has(a, f))).length : 0));
+// "not only" doesn't deny anything. SOFT words may or may not mean "not", so they fit both ways.
+const NOT = /\b(not(?! only)|never|cannot|no|nor|neither|without|isnt|arent|doesnt|dont|didnt|cant|wont|wasnt|shouldnt|\w+n't)\b/;
+const SOFT = /\b(avoid\w*|prevent\w*|stops?|unsafe|dangerous|wrong|bad|instead|rather|unless|hides?|lacks?|fails?|loses?|lost)\b/;
+
+const sentences = text => text.split(/[.!?;]+(?=\s|$)|\n+/).filter(s => s.trim());
+const clauses = sentence => sentence.split(/,\s+(?!which\b|that\b|who\b)|:\s+|\s(?:but|and|because|so|while|whereas|although|though)\s/i);
+
+// Where a term appears: the sentence number, and whether its part of the sentence says "not".
+function find(forms, parts) {
+  const hits = [];
+  parts.forEach(({ all, clauses }, s) => {
+    for (const form of forms.filter(f => has(all, f))) {
+      const near = clauses.filter(c => has(c, form));
+      for (const c of near.length ? near : [all]) hits.push({ s, form, not: NOT.test(c), soft: SOFT.test(c) });
+    }
+  });
+  return hits;
+}
+const split = text => sentences(text).map(s => ({ all: norm(s), clauses: clauses(s).map(norm) }));
+
+const COMMON = new Set('the and for are was were has have had with from that this these those into than then they them their its his her you your our can could may might must should would will when where what which who how why does did done not but all any some each every more most much many very too also only just one two use uses used using such like get gets got give gives make makes made need needs say says same other others another there here after before while over under between through about because without never always often them out off per via yes'.split(' '));
+// Rough on purpose: "isolates", "isolated" and "isolation" all become "isolat".
+const stem = w => (w.length > 4 ? w.replace(/(ions?|ing|ed|es|s|ly)$/, '') : w).replace(/e$/, '').slice(0, 7);
+const words = text => norm(text).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !COMMON.has(w)).map(stem);
+
+// Returns { state, note } for each point. 'yes': tick it. 'check': some evidence, but not enough to be sure. 'no': nothing found.
+export function checkPoints(points, answer, question = '') {
+  const parts = split(answer);
+  const said = sentences(answer).map(s => new Set(words(s)));
+  const asked = norm(question), askedWords = new Set(words(question));
+  return points.map(p => {
+    const need = Math.max(Math.min(p.terms.length, 2), p.terms.length / 2);
+    const own = split(p.plain);
+    const termWords = new Set(p.terms.flat().flatMap(words));
+    // Other words of the point, if possible ones that the question didn't already give away.
+    const others = [...new Set(words(p.plain))].filter(w => !termWords.has(w));
+    const fresh = others.filter(w => !askedWords.has(w)), context = fresh.length ? fresh : others;
+    const found = p.terms.map(forms => {
+      const meant = find(forms, own);
+      const mustDeny = meant.length > 0 && meant.every(h => h.not), either = SOFT.test(norm(p.plain));
+      return find(forms, parts).map(h => ({ ...h, given: has(asked, h.form),
+        fits: either || h.soft || NOT.test(norm(h.form)) || h.not === mustDeny }));
+    });
+    // The terms must be close together: in one sentence, or in two that follow each other.
+    const enough = test => said.some((_, s) => {
+      const near = found.map(hits => hits.filter(h => (h.s === s || h.s === s + 1) && test(h))).filter(hits => hits.length);
+      if (near.length < need) return false;
+      const support = context.some(w => said[s].has(w) || said[s + 1]?.has(w));
+      if (need === 1 && context.length) return near.some(hits => hits.some(h => context.some(w => said[h.s].has(w))));
+      return support || near.some(hits => hits.some(h => !h.given));
+    });
+    if (enough(h => h.fits)) return { state: 'yes', note: '' };
+    if (enough(() => true)) return { state: 'check', note: 'Your answer may say the opposite here. Check where you used, or left out, a word like "not".' };
+    // Mention a partial match only if it looks related, not for a stray word such as "tree" in "apple tree".
+    const related = found.map(hits => hits.find(h => !h.given && (h.form === p.terms[found.indexOf(hits)][0] || context.some(w => said[h.s].has(w)))));
+    const got = p.terms.filter((_, i) => related[i]).map((_, i) => related.filter(Boolean)[i].form);
+    if (!got.length) return { state: 'no', note: '' };
+    const missing = p.terms.filter((_, i) => !found[i].length).map(t => t[0]);
+    return { state: 'check', note: `You mentioned "${got.join('" and "')}"${missing.length ? `, but not "${missing.join('" or "')}"` : ', but not enough of the rest'}. Tick it if you said the whole point in other words.` };
+  });
 }
 
-// Suggests which key points an answer covers. At least half of a point's marked terms must appear, and at least
-// two if it has more than one, so a single stray word ("apple tree") can't earn a point about a red-black tree.
-const needed = p => Math.max(Math.min(p.terms.length, 2), p.terms.length / 2);
-export function matchPoints(points, answer) {
-  return countTerms(points, answer).map((n, i) => n > 0 && n >= needed(points[i]));
-}
-
-// Points where some terms appear, but too few to tick.
-export function partlyMatched(points, answer) {
-  return countTerms(points, answer).map((n, i) => n > 0 && n < needed(points[i]));
-}
+// Suggests which key points an answer covers.
+export const matchPoints = (points, answer, question) => checkPoints(points, answer, question).map(c => c.state === 'yes');

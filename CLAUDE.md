@@ -31,6 +31,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 | `content/challenges.js` | Coding tasks: `js` and `sql` have tests, `write` has a checklist |
 | `content/plan.js` | Weekly plan, story prompts, mock interview line-ups per role |
 | `test/content.test.js` | Content checks |
+| `test/scoring.test.js` | Scoring checks, by kind of answer |
 
 ## API
 
@@ -62,7 +63,7 @@ The first character of each line in `content/*.txt` sets its type:
 
 - Each open question needs at least 3 key points, and each point at least one `{term}`.
 - Braces are only for terms, so don't use them for code inside a `*` line.
-- A point is ticked when at least half its terms appear in the answer, and at least two if it has more than one. A point with some terms but too few is marked as partly matched. Add synonyms that people really say.
+- A point is ticked when at least half its terms, and at least two if it has more than one, appear in one or two neighbouring sentences. A point with one term needed also needs another word of the point in that sentence. A "not" in the answer that the point doesn't have, or the reverse, blocks the tick. `checkPoints` in `parse.js` returns the state and a note. When scoring goes wrong, add the answer to `test/scoring.test.js` first. Add synonyms that people really say.
 - Keep the four options similar in length and shape, so the right one doesn't stand out.
 - `roles` on the `@` line is read but not used yet. Mock line-ups come from `ROLES` in `plan.js`.
 

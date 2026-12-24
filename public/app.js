@@ -1,4 +1,4 @@
-import { parseContent, matchPoints, partlyMatched } from './parse.js';
+import { parseContent, checkPoints } from './parse.js';
 import { state, load, save, record, nextReview, isDue, strength, today, replaceState } from './store.js';
 import { runJs, runSql, tableRows } from './runner.js';
 import { CHALLENGES, SQL_TABLES } from '/content/challenges.js';
@@ -215,7 +215,7 @@ function helpPage() {
       ['results', 'Results', 'See past mock interviews and the points you keep missing, and back up your progress.'],
     ].map(([id, name, text]) => `<li><a href="#/${id}">${name}</a><span>${text}</span></li>`).join('')}</ul></section>
     <section><h2>How an answer is scored</h2>
-      <p>Each question has a few key points, and each point has key words. A point is ticked when at least half of its key words are in your answer, and at least two if it has more than one. Try it: change this answer and watch the ticks. Nothing here is saved.</p>
+      <p>Each question has a few key points, and each point has key words. A point is ticked when enough of its key words are close together in your answer, and the answer doesn't seem to say the opposite. If the app isn't sure, it leaves the point unticked and says why. Try it: change this answer and watch the ticks. Nothing here is saved.</p>
       <label class="answer">${rich(q.text)}<textarea id="try" rows="3">The hash of the key picks a bucket. Then equals finds the right key in that bucket.</textarea></label>
       <p id="tried" aria-live="polite"></p>
       <ul class="tests" id="ticks"></ul>
@@ -233,8 +233,8 @@ function helpPage() {
       <li>Nothing goes to the internet unless you open an outside link.</li>
       <li>If Ollama is running, "Get feedback" sends your answer to an AI model on this laptop. It is optional.</li></ul></section>`);
   const draw = () => {
-    const hits = matchPoints(q.points, $('#try').value);
-    $('#ticks').innerHTML = q.points.map((p, i) => `<li class="${hits[i] ? 'good' : ''}">${hits[i] ? 'Ticked' : 'Not ticked'}: ${rich(p.text)}</li>`).join('');
+    const found = checkPoints(q.points, $('#try').value, q.text), hits = found.map(f => f.state === 'yes');
+    $('#ticks').innerHTML = q.points.map((p, i) => `<li class="${hits[i] ? 'good' : ''}">${hits[i] ? 'Ticked' : 'Not ticked'}: ${rich(p.text)}${found[i].note ? `<br><small>${esc(found[i].note)}</small>` : ''}</li>`).join('');
     $('#tried').textContent = `${hits.filter(Boolean).length} of ${hits.length} points, so the score is ${pct(share(hits))}.`;
   };
   $('#try').addEventListener('input', draw);
@@ -311,8 +311,7 @@ function askQuestion(q, { label, last, done, back }) {
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#check').click(); });
 }
 
-const PARTLY = '<br><small>Only part of this is in your answer. Tick it if you said the whole point in other words.</small>';
-const pointChecks = (q, answer, name, hits = matchPoints(q.points, answer), part = partlyMatched(q.points, answer)) => `<ul class="checks">${q.points.map((p, i) => `<li><label><input type="checkbox" name="${name}" data-i="${i}"${hits[i] ? ' checked' : ''}><span>${rich(p.text)}${part[i] ? PARTLY : ''}</span></label></li>`).join('')}</ul>`;
+const pointChecks = (q, answer, name, hits, found = checkPoints(q.points, answer, q.text)) => `<ul class="checks">${q.points.map((p, i) => `<li><label><input type="checkbox" name="${name}" data-i="${i}"${(hits ? hits[i] : found[i].state === 'yes') ? ' checked' : ''}><span>${rich(p.text)}${found[i].note ? `<br><small>${esc(found[i].note)}</small>` : ''}</span></label></li>`).join('')}</ul>`;
 const readChecks = el => [...el.querySelectorAll('.checks input')].map(c => c.checked);
 const share = hits => hits.filter(Boolean).length / hits.length;
 const missedOf = hits => hits.flatMap((h, i) => (h ? [] : [i]));
@@ -322,7 +321,7 @@ function showPoints(q, { label, answer, last, done, hits }) {
   page(`${qHead(q, label)}
     ${typed ? `<section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>` : ''}
     <section id="points"><h2>Key points: <span id="score"></span></h2>
-      <p class="hint">${typed ? 'Points were ticked by matching key terms, so correct any that are wrong.' : 'Tick each point you made. Be strict.'}</p>
+      <p class="hint">${typed ? 'Points were ticked by matching words, not meaning. Read the notes and correct any tick that is wrong.' : 'Tick each point you made. Be strict.'}</p>
       ${pointChecks(q, answer, 'p', hits)}<p class="hint" id="when"></p></section>
     ${typed ? '<section id="ai"></section>' : ''}
     <div class="actions"><button class="btn primary" id="next">${last ? 'Save and finish' : 'Save and continue'}</button></div>`);
