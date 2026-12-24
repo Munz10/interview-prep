@@ -35,15 +35,31 @@ It opens http://localhost:4321. Keep the window open while you use it, and press
 
 ## How scoring works
 
-Each open question has 3 to 5 key points. The app ticks a point when enough of its key terms are close together in your answer: at least half, and at least two if it has more than one. A point with one key term also needs another word from the point nearby. If your answer seems to say the opposite, or covers only part of a point, the point stays unticked with a note that says why.
+Each open question has 3 to 5 key points. Your score is the share of points ticked. Without Gemini, the app ticks a point when enough of its key terms are close together in your answer: at least half, and at least two if it has more than one. A point with one key term also needs another word from the point nearby. If your answer seems to say the opposite, or covers only part of a point, the point stays unticked with a note that says why.
 
-This is word matching, so it can't tell when the right words are used in the wrong way, and it misses some answers in other words. Correct the ticks yourself. Your score is the share of points ticked.
+### Better scoring: Gemini
+
+With a free [Gemini API key](https://aistudio.google.com/apikey), Google's model reads your answer and ticks points by meaning. It gives a reason for each point and shows the words it judged. You can still correct any tick.
+
+1. Create a key at https://aistudio.google.com/apikey.
+2. In Windows, search for "Edit environment variables for your account". Under User variables choose New, with the name `GEMINI_API_KEY` and the key as the value.
+3. Close the Interview Prep window and start it again.
+
+The key stays on the server and is never saved in this folder or sent to the page. To use another model, set `GEMINI_MODEL`. To stop using Gemini, delete the variable.
+
+**Privacy:** on the free plan, Google may use what you send to improve its products, and people may read it. The app sends the question, key points and your typed answer. It never sends questions from `content/6-your-work.txt` or from files whose names start with `private`. It also holds back any answer that contains a word listed in `content/private-words.list` (one word per line). Read the [terms](https://ai.google.dev/gemini-api/terms) first: you must be 18 or over, and some regions have extra rules.
+
+If Gemini can't be reached or its free limit is used up, the app uses word matching and says so.
+
+### Without Gemini: word matching
+
+Word matching looks for key terms, so it can't tell when the right words are used in the wrong way, and it misses some answers in other words. Correct the ticks yourself.
 
 A score of 80% or more brings the question back after 3 days, then 8, 20 and 50. Scores of 50 to 79% come back after 2 days, and lower ones tomorrow. Repeating a question before it is due doesn't lengthen the gap. Readiness counts unanswered questions as zero.
 
 ### Optional: feedback from a local model
 
-If [Ollama](https://ollama.com) is running with a chat model (for example `ollama pull llama3.2`), a "Get feedback" button appears after a written answer. It shows which key points the model found, with your own words as proof, and suggests improvements. It never changes your ticks or score, because small models make mistakes. Reload the page after you start Ollama. Your answers go only to Ollama on this computer.
+If [Ollama](https://ollama.com) is running with a chat model (for example `ollama pull llama3.2`), a "Get feedback" button appears when Gemini did not score the answer. It shows which key points the model found, with your own words as proof, and suggests improvements. It never changes your ticks or score, because small models make mistakes. Reload the page after you start Ollama. Your answers go only to Ollama on this computer.
 
 ## Your progress
 
@@ -92,12 +108,12 @@ Changing the wording of a question resets its history. Coding tasks are in `cont
 - Your code and SQL run in Web Workers that are stopped after 5 seconds, so an endless loop can't freeze the page. SQL runs on SQLite, compiled to WebAssembly.
 - Progress is written to a new file and then renamed, so a crash can't leave half a file. If two tabs are open, the second one is told to reload and doesn't overwrite the first.
 
-Known limits: scoring matches words, not meaning. Go, Java and Python tasks use a checklist and don't run in the app. The automated tests check the content and the matching, not the pages or the server.
+Known limits: without Gemini, scoring matches words, not meaning. Go, Java and Python tasks use a checklist and don't run in the app. The automated tests check the content, the matching and Gemini scoring (`py -3 -m unittest discover test`), not the pages.
 
 ## Files
 
 ```
-server.py      Local server, progress file and Ollama connection
+server.py      Local server, progress file, Gemini and Ollama connections
 start.bat      Starts the app on Windows
 content/       Questions, coding tasks and plan
 public/        The app; vendor/ has sql.js (MIT), fonts/ has open-licence fonts

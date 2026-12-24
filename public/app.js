@@ -6,7 +6,7 @@ import { PLAN, STORIES, ROLES } from '/content/plan.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const main = $('#main');
-let topics = [], byId = {}, questions = [], models = [];
+let topics = [], byId = {}, questions = [], models = [], hasGemini = false, aiReady;
 let cleanup = () => {};      // stops timers when leaving a page
 let unsaved = () => false;   // true when leaving the page would lose answers
 let shownHash = location.hash;
@@ -215,11 +215,12 @@ function helpPage() {
       ['results', 'Results', 'See past mock interviews and the points you keep missing, and back up your progress.'],
     ].map(([id, name, text]) => `<li><a href="#/${id}">${name}</a><span>${text}</span></li>`).join('')}</ul></section>
     <section><h2>How an answer is scored</h2>
-      <p>Each question has a few key points, and each point has key words. A point is ticked when enough of its key words are close together in your answer, and the answer doesn't seem to say the opposite. If the app isn't sure, it leaves the point unticked and says why. Try it: change this answer and watch the ticks. Nothing here is saved.</p>
+      <p>Each question has a few key points. If you have set up Gemini, it reads your answer and ticks each point by meaning, with a reason. Questions about your own work are never sent to it.</p>
+      <p>Without Gemini, the app matches words. Each point has key words, and it is ticked when enough of its key words are close together in your answer, and the answer doesn't seem to say the opposite. If the app isn't sure, it leaves the point unticked and says why. Try the word matching: change this answer and watch the ticks. Nothing here is saved.</p>
       <label class="answer">${rich(q.text)}<textarea id="try" rows="3">The hash of the key picks a bucket. Then equals finds the right key in that bucket.</textarea></label>
       <p id="tried" aria-live="polite"></p>
       <ul class="tests" id="ticks"></ul>
-      <p>The app matches words, not meaning. When you practise, correct any tick that is wrong. Be honest, because the ticks decide your score. If you save too soon, choose "Back to last answer" on the next page.</p></section>
+      <p>Both ways can be wrong. When you practise, correct any tick that is wrong. Be honest, because the ticks decide your score. If you save too soon, choose "Back to last answer" on the next page.</p></section>
     <section><h2>When a question comes back</h2>
       <div class="scroll"><table><thead><tr><th>Your score</th><th>It comes back</th></tr></thead><tbody>
         <tr><td>Under 50%</td><td>Tomorrow</td></tr><tr><td>50 to 79%</td><td>In 2 days</td></tr><tr><td>80% or more</td><td>In 3 days, then 8, 20 and 50</td></tr></tbody></table></div>
@@ -229,8 +230,8 @@ function helpPage() {
     <section><h2>Behind the scenes</h2><ul class="notes">
       <li><code>start.bat</code> starts a small Python server on your laptop. Keep its window open while you use the app.</li>
       <li>Your browser gets the pages and questions from that server. The questions are plain text files in the <code>content</code> folder.</li>
-      <li>Scoring happens in your browser. The server saves the result in <code>data/progress.json</code>, which is created the first time you save something.</li>
-      <li>Nothing goes to the internet unless you open an outside link.</li>
+      <li>Word matching happens in your browser. Gemini scoring goes through the server, which keeps your key. The server saves the result in <code>data/progress.json</code>, which is created the first time you save something.</li>
+      <li>Nothing goes to the internet unless you open an outside link or set up Gemini. With Gemini, your typed answers to general questions go to Google. On its free plan, Google may use them and people may read them, so leave out private details.</li>
       <li>If Ollama is running, "Get feedback" sends your answer to an AI model on this laptop. It is optional.</li></ul></section>`);
   const draw = () => {
     const found = checkPoints(q.points, $('#try').value, q.text), hits = found.map(f => f.state === 'yes');
@@ -282,7 +283,7 @@ function startSession(kind) {
       saved.undo();
       scores.pop();
       drawNav('practice');
-      showPoints(list[i - 1], { ...position(i - 1), answer: saved.answer, hits: saved.hits });
+      showPoints(list[i - 1], { ...position(i - 1), answer: saved.answer, hits: saved.hits, judged: saved.judged });
     });
     if (i >= list.length) {
       const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
@@ -305,35 +306,71 @@ function askQuestion(q, { label, last, done, back }) {
   const box = $('#answer');
   box.focus();
   const reveal = () => showPoints(q, { label, answer: box.value, last, done });
-  $('#check').onclick = () => (box.value.trim() ? reveal() : toast('Write an answer first, or choose "I answered out loud".'));
+  const check = async () => {
+    const answer = box.value;
+    const judged = await judge([{ q, answer }]);
+    if (judged) showPoints(q, { label, answer, last, done, judged: judged[0] });
+  };
+  $('#check').onclick = () => (box.value.trim() ? check() : toast('Write an answer first, or choose "I answered out loud".'));
   $('#aloud').onclick = reveal;
   $('#skip').onclick = () => done(null);
   box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#check').click(); });
 }
 
-const pointChecks = (q, answer, name, hits, found = checkPoints(q.points, answer, q.text)) => `<ul class="checks">${q.points.map((p, i) => `<li><label><input type="checkbox" name="${name}" data-i="${i}"${(hits ? hits[i] : found[i].state === 'yes') ? ' checked' : ''}><span>${rich(p.text)}${found[i].note ? `<br><small>${esc(found[i].note)}</small>` : ''}</span></label></li>`).join('')}</ul>`;
+// Gemini judges meaning when the server has a key. Returns one entry for each answer: its result, or `note` to
+// say why word matching is used instead. Returns null if the person left the page while waiting.
+async function judge(list) {
+  await aiReady;
+  const typed = list.filter(x => x.answer.trim());
+  if (!hasGemini || !typed.length) return list.map(() => ({}));
+  page(`<h1>Checking your ${plural(typed.length, 'answer').replace(/^1 /, '')}</h1><p role="status">Gemini is comparing what you wrote with the key points. This usually takes a few seconds.</p>
+    <div class="actions"><button class="btn" id="words">Use word matching instead</button></div>`);
+  const token = pageToken, stop = new AbortController();
+  $('#words').onclick = () => stop.abort();
+  let results = [], note = 'This answer may be about your own work, so it was not sent to Gemini.', failed = false;
+  try {
+    const r = await fetch('/api/score', { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', 'X-Prep': '1' }, body: JSON.stringify({ items: typed.map(({ q, answer }) => ({ question: q.text, points: q.points.map(p => p.plain), answer })) }) });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error);
+    results = body.results;
+  } catch (err) {
+    failed = !stop.signal.aborted;
+    note = failed ? `Gemini did not score this: ${err.message}.` : '';
+  }
+  if (token !== pageToken) return null;
+  return list.map(x => { const i = typed.indexOf(x); return i < 0 ? {} : results[i] ?? { note, failed }; });
+}
+// The same shape as checkPoints, so both kinds of scoring are shown in the same way.
+const verdicts = r => r.points.map(p => ({ state: p.verdict, note: `${p.verdict === 'partly' ? 'Partly. ' : ''}${p.why}${p.quote ? ` You said: "${p.quote}"` : ''}` }));
+const scoredBy = r => (r.points ? 'Gemini ticked these by meaning. It can be wrong, so correct any tick you disagree with.' : `${r.note ? `${r.note} ` : ''}Points were ticked by matching words, not meaning. Read the notes and correct any tick that is wrong.`);
+const comments = r => `${r.good ? `<p>${esc(r.good)}</p>` : ''}${r.improve ? `<p>${esc(r.improve)}</p>` : ''}${r.followup ? `<p><b>Follow-up:</b> ${esc(r.followup)}</p>` : ''}`;
+
+const pointChecks = (q, answer, name, hits, judged = {}, found = judged.points ? verdicts(judged) : checkPoints(q.points, answer, q.text)) => `<ul class="checks">${q.points.map((p, i) => `<li><label><input type="checkbox" name="${name}" data-i="${i}"${(hits ? hits[i] : found[i].state === 'yes') ? ' checked' : ''}><span>${rich(p.text)}${found[i].note ? `<br><small>${esc(found[i].note)}</small>` : ''}</span></label></li>`).join('')}</ul>`;
 const readChecks = el => [...el.querySelectorAll('.checks input')].map(c => c.checked);
 const share = hits => hits.filter(Boolean).length / hits.length;
 const missedOf = hits => hits.flatMap((h, i) => (h ? [] : [i]));
 
-function showPoints(q, { label, answer, last, done, hits }) {
+function showPoints(q, { label, answer, last, done, hits, judged = {} }) {
   const typed = answer.trim() !== '';
   page(`${qHead(q, label)}
     ${typed ? `<section><h2>Your answer</h2><p class="mine">${esc(answer)}</p></section>` : ''}
     <section id="points"><h2>Key points: <span id="score"></span></h2>
-      <p class="hint">${typed ? 'Points were ticked by matching words, not meaning. Read the notes and correct any tick that is wrong.' : 'Tick each point you made. Be strict.'}</p>
-      ${pointChecks(q, answer, 'p', hits)}<p class="hint" id="when"></p></section>
+      <p class="hint">${typed ? esc(scoredBy(judged)) : 'Tick each point you made. Be strict.'}</p>
+      ${judged.failed ? '<p><button class="btn" id="again">Try Gemini again</button></p>' : ''}
+      ${pointChecks(q, answer, 'p', hits, judged)}<p class="hint" id="when"></p></section>
     ${typed ? '<section id="ai"></section>' : ''}
     <div class="actions"><button class="btn primary" id="next">${last ? 'Save and finish' : 'Save and continue'}</button></div>`);
   const draw = () => { const score = share(readChecks($('#points'))); $('#score').textContent = pct(score); $('#when').textContent = reviewText(q, score); };
   main.querySelectorAll('#points input').forEach(c => c.addEventListener('change', draw));
   draw();
-  if (typed) aiPanel($('#ai'), q, answer);
-  $('#next').onclick = () => { const h = readChecks($('#points')); const undo = record(q, share(h), missedOf(h)); done(share(h), { answer, hits: h, undo }); };
+  if (judged.points) $('#ai').innerHTML = `<h2>Comments</h2>${comments(judged)}`;
+  else if (typed) aiPanel($('#ai'), q, answer);
+  if (judged.failed) $('#again').onclick = async () => { const r = await judge([{ q, answer }]); if (r) showPoints(q, { label, answer, last, done, judged: r[0] }); };
+  $('#next').onclick = () => { const h = readChecks($('#points')); const undo = record(q, share(h), missedOf(h)); done(share(h), { answer, hits: h, judged, undo }); };
   $('#next').focus({ preventScroll: true });
 }
 
-// The model only advises. It never changes the ticks, because they decide the score and small models judge badly.
+// A local model only advises. It never changes the ticks, because small models judge badly.
 function aiPanel(el, q, answer) {
   if (!models.length) return;
   const model = models.includes(state.settings.model) ? state.settings.model : models[0];
@@ -491,9 +528,12 @@ function runMock(roleId, n, speak) {
     $('#next').onclick = () => { store(); ask(i + 1); };
     $('#stop').onclick = () => { store(); quiet(); review(); };
   };
-  const review = () => {
-    page(`<h1>Score your answers</h1><p>Tick the points you made. Points found in your notes are already ticked.</p>
-      ${answers.map(({ q, answer, seconds }, i) => `<section class="work" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${pointChecks(q, answer, `r${i}`)}</section>`).join('')}
+  const review = async () => {
+    const judged = await judge(answers);
+    if (!judged) return;
+    const why = judged.find(r => r.failed)?.note;
+    page(`<h1>Score your answers</h1><p>Tick the points you made. Points found in your notes are already ticked.</p>${why ? `<p class="bad">${esc(why)} Word matching was used instead.</p>` : ''}
+      ${answers.map(({ q, answer, seconds }, i) => `<section class="work" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${answer.trim() ? `<p class="hint">${esc(scoredBy(judged[i]))}</p>` : ''}${pointChecks(q, answer, `r${i}`, null, judged[i])}${judged[i].points ? comments(judged[i]) : ''}</section>`).join('')}
       <div class="actions"><button class="btn primary" id="done">Save results</button></div>`);
     $('#done').onclick = () => {
       const items = answers.map(({ q, answer, seconds }, i) => {
@@ -580,8 +620,8 @@ try {
   addEventListener('hashchange', route);
   // Page addresses use the hash, so following "#main" would open another page. Move the focus instead.
   $('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); main.scrollIntoView(); });
+  aiReady = fetch('/api/ai').then(r => r.json()).then(r => { models = r.models; hasGemini = r.gemini; }).catch(() => {});
   route();
-  fetch('/api/ai').then(r => r.json()).then(r => (models = r.models)).catch(() => {});
 } catch (err) {
   page(`<h1>Interview Prep could not start</h1><p>${esc(err.message)}</p>`);
 }

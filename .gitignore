@@ -2,7 +2,7 @@
 data/
 
 # Your own questions about your jobs and projects
-content/private*.txt
+content/private*
 
 __pycache__/
 .idea/

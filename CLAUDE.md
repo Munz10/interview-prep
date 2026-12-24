@@ -6,13 +6,15 @@ A local web app for practising software engineering interviews. See `README.md` 
 
 - Start: `start.bat`, or `py -3 server.py --open`. Opens http://localhost:4321.
 - Check content and links between files: `npm test` (needs Node.js; no packages to install).
-- `PORT`, `PREP_DATA` (progress folder) and `OLLAMA_URL` can be set as environment variables.
+- `PORT`, `PREP_DATA` (progress folder), `OLLAMA_URL`, `GEMINI_API_KEY` and `GEMINI_MODEL` can be set as environment variables. Never print, save or commit the key.
 - When testing by hand, set `PREP_DATA` to a temporary folder so real progress isn't touched.
 
 ## Rules
 
 - **Python standard library only** in `server.py`, and plain JavaScript modules with no build step in `public/`. Ask before adding a dependency.
-- **Local only.** Keep the server on 127.0.0.1, keep the `Host` check and the `X-Prep` header check, and load nothing from a CDN. Fonts and SQLite are in `public/`.
+- **Local only.** Keep the server on 127.0.0.1, keep the `Host` check and the `X-Prep` header check, and load nothing from a CDN. The one exception is Gemini scoring, which runs only when `GEMINI_API_KEY` is set.
+- **Private work never goes to Gemini.** `can_share` in `server.py` allows only questions found in the general content files, not `6-*` or `private*`, and blocks answers with a word from `content/private-words.list`. Keep this check on the server.
+- **No outside assets.** Fonts and SQLite are in `public/`.
 - **Never delete, reset or hand-edit `data/`.** It holds the user's answers and stories.
 - **Rewording a question resets its history**, because its ID is a hash of the text. Leave existing wording alone unless it is wrong, and say so when you change it.
 - **Nothing personal in the repository.** Notes about someone's own jobs and projects go in `content/private*.txt`, which is git-ignored.
@@ -22,7 +24,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 
 | Path | What it does |
 |---|---|
-| `server.py` | Serves files, saves progress, passes answers to Ollama |
+| `server.py` | Serves files, saves progress, passes answers to Gemini or Ollama |
 | `public/app.js` | All pages and hash routes (`#/learn`, `#/practice/java`, `#/code/lru`) |
 | `public/parse.js` | Reads the question format; matches answers to key points |
 | `public/store.js` | Progress, saving, review schedule, readiness |
@@ -32,6 +34,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 | `content/plan.js` | Weekly plan, story prompts, mock interview line-ups per role |
 | `test/content.test.js` | Content checks |
 | `test/scoring.test.js` | Scoring checks, by kind of answer |
+| `test/test_server.py` | Gemini scoring checks, without calling Google. Run `py -3 -m unittest discover test` |
 
 ## API
 
@@ -40,8 +43,10 @@ A local web app for practising software engineering interviews. See `README.md` 
 | `GET /api/content` | `{files: [{name, text}]}` |
 | `GET /api/state` | `{rev, state}`; `rev` is 0 when nothing is saved |
 | `PUT /api/state` | Send `{rev, state}`. Returns the new `rev`, or 409 if another tab saved first |
-| `GET /api/ai` | `{models}`; empty when Ollama isn't running |
+| `GET /api/ai` | `{models, gemini}`; `models` is empty when Ollama isn't running, `gemini` is true when a key is set |
 | `POST /api/ai` | Send `{model, question, points, answer}`. Returns `{covered, good, improve, followup}`; `covered` is a list of `{point, quote}`, and each quote is checked against the answer |
+
+`POST /api/score`: send `{items: [{question, points, answer}]}`. Returns `{results}` in the same order: `{points: [{verdict, quote, why}], good, improve, followup}`, or null for an answer that must stay on this computer. `verdict` is yes, partly or no, and only yes is ticked. A yes whose quote isn't in the answer becomes partly. A mock interview is sent as one request.
 
 `PUT` and `POST` need the header `X-Prep: 1`.
 
@@ -69,10 +74,10 @@ The first character of each line in `content/*.txt` sets its type:
 
 ## Scoring
 
-80% or more returns after 3, 8, 20, then 50 days (90 at most). The gap only grows if the question was due. 50 to 79% returns after 2 days, lower scores the next day. Ollama's feedback is advice only and never changes the ticks. Readiness is the average latest score, with unanswered questions as zero.
+80% or more returns after 3, 8, 20, then 50 days (90 at most). The gap only grows if the question was due. 50 to 79% returns after 2 days, lower scores the next day. Gemini sets the ticks when a key is set, and word matching does it otherwise or when Gemini fails. The person can always correct them. Ollama's feedback is advice only and never changes the ticks. Readiness is the average latest score, with unanswered questions as zero.
 
 ## Known limits
 
-- Scoring matches words, not meaning. The user corrects the ticks, or uses Ollama.
-- `server.py` and the pages have no automated tests in the project.
+- Without Gemini, scoring matches words, not meaning. The user corrects the ticks, or uses Ollama.
+- The pages, and the parts of `server.py` other than Gemini scoring, have no automated tests in the project.
 - Go, Java and Python tasks don't run in the app.
