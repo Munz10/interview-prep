@@ -99,8 +99,16 @@ class Errors(unittest.TestCase):
             self.assertEqual(server.gemini({}), {"ok": 1})
 
     def test_no_connection(self):
-        with mock.patch("urllib.request.urlopen", side_effect=OSError), self.assertRaises(server.Problem):
+        with mock.patch("urllib.request.urlopen", side_effect=OSError) as call, mock.patch("time.sleep"), mock.patch("builtins.print"), self.assertRaises(server.Problem):
             server.gemini({})
+        self.assertEqual(call.call_count, 2)
+
+    def test_timeout_is_tried_twice_and_named(self):
+        for error in (TimeoutError(), urllib.error.URLError(TimeoutError())):
+            with mock.patch("urllib.request.urlopen", side_effect=error) as call, mock.patch("time.sleep"), mock.patch("builtins.print"), self.assertRaises(server.Problem) as caught:
+                server.gemini({})
+            self.assertEqual(call.call_count, 2)
+            self.assertIn("too long", str(caught.exception))
 
 
 class NoKey(unittest.TestCase):
