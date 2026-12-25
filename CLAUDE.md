@@ -51,7 +51,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 
 `PUT` and `POST` need the header `X-Prep: 1`.
 
-`state` has: `q` (question ID to `{score, gap, due, last, first, n, missed}`; `first` is the date first answered), `skipped` (question IDs skipped and not answered since), `session` (the unfinished practice set, or null), `code`, `stories`, `mocks`, `days` (answers per date), `fixed` (ticked CV points) and `settings` (`week` is the study plan week chosen on Today). New top-level keys must also go in `EMPTY` in `store.js`.
+`state` has: `q` (question ID to `{score, gap, due, last, first, n, missed}`; `first` is the date first answered), `skipped` (question IDs skipped and not answered since), `session` (the unfinished practice set, or null), `mock` (the unfinished mock interview, or null), `code`, `stories`, `mocks`, `days` (answers per date), `fixed` (ticked CV points) and `settings` (`week` is the study plan week chosen on Today). New top-level keys must also go in `EMPTY` in `store.js`.
 
 ## Question format
 

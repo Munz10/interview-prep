@@ -1,6 +1,6 @@
 // Progress lives in data/progress.json, saved through the local server.
 
-const EMPTY = { q: {}, skipped: {}, session: null, code: {}, stories: {}, mocks: [], days: {}, fixed: {}, settings: { model: '' } };
+const EMPTY = { q: {}, skipped: {}, session: null, mock: null, code: {}, stories: {}, mocks: [], days: {}, fixed: {}, settings: { model: '' } };
 export let state = structuredClone(EMPTY);
 let rev = 0, timer = null, dirty = false, blocked = false, failing = false, onProblem = () => {};
 

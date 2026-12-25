@@ -9,7 +9,6 @@ const main = $('#main');
 let topics = [], byId = {}, questions = [], models = [], hasGemini = false, aiReady;
 let PLAN = [], ROLES = {}, CHALLENGES = [];  // without the parts for topics that were removed
 let cleanup = () => {};      // stops timers when leaving a page
-let unsaved = () => false;   // true when leaving the page would lose answers
 let shownHash = location.hash;
 let pageToken = 0;           // lets slow requests see that the page has changed
 
@@ -77,13 +76,8 @@ addEventListener('click', e => {
 
 const PAGES = { '': todayPage, learn: learnPage, topic: topicPage, practice: practicePage, code: codePage, mock: mockPage, work: workPage, stories: storiesPage, plan: planPage, results: resultsPage, help: helpPage };
 function route() {
-  if (unsaved() && !confirm('Leave this interview? Your answers will be lost.')) {
-    history.replaceState(null, '', shownHash || '#/'); // stay on this page
-    return;
-  }
   spots[shownHash] = scrollY;
   shownHash = location.hash;
-  unsaved = () => false;
   cleanup();
   cleanup = () => {};
   pageToken++;
@@ -134,8 +128,8 @@ function todayPage() {
       <p>${s.done === 0
         ? 'Work down this list each day. It takes about 30 minutes. <a href="#/help">See how the app works</a> first if you are new to it.'
         : next === -1 ? 'All three steps are finished. Come back tomorrow, or keep going below.' : `${plural(steps.filter(x => !x.done).length, 'step')} left. Start with the marked one.`}</p>
-      ${resumeBanner()}
-      <div class="today"><div><ol class="steps">${steps.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><div><h2>${esc(x.title)}</h2><p>${esc(x.text)}</p></div>${x.done ? `<span class="tag">${x.label ?? 'Done'}</span>` : `<a class="btn${i === next && !state.session ? ' primary' : ''}" href="${x.href}">${x.button}</a>`}</li>`).join('')}</ol>
+      ${resumeBanner()}${mockBanner()}
+      <div class="today"><div><ol class="steps">${steps.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><div><h2>${esc(x.title)}</h2><p>${esc(x.text)}</p></div>${x.done ? `<span class="tag">${x.label ?? 'Done'}</span>` : `<a class="btn${i === next && !state.session && !state.mock ? ' primary' : ''}" href="${x.href}">${x.button}</a>`}</li>`).join('')}</ol>
       <p class="more">${next === -1 ? 'Want to do more?' : 'Have more time?'} <a href="#/mock">Take a mock interview</a> or <a href="#/practice/mixed">answer 10 mixed questions</a>.</p></div>
       <aside class="side"><h2>Your progress</h2>
         <p class="big">${pct(s.ready)} <small>ready</small></p>${fill(s)}
@@ -275,7 +269,7 @@ function helpPage() {
     <section><h2>What readiness means</h2>
       <p>Readiness is your average score over all ${count}, and a question you haven't answered counts as 0. So it starts low, and that is normal. It rises as you answer more questions, and it dips a little when new ones are added.</p></section>
     <section><h2>Behind the scenes</h2><ul class="notes">
-      <li><code>start.bat</code> starts a small Python server on your laptop. Keep its window open while you use the app. You can close it or restart the laptop at any time: your progress, and any set you haven't finished, will be there next time.</li>
+      <li><code>start.bat</code> starts a small Python server on your laptop. Keep its window open while you use the app. You can close it or restart the laptop at any time: your progress, and any practice set or mock interview you haven't finished, will be there next time.</li>
       <li>Your browser gets the pages and questions from that server. The questions are plain text files in the <code>content</code> folder.</li>
       <li>Word matching happens in your browser. Gemini scoring goes through the server, which keeps your key. The server saves the result in <code>data/progress.json</code>, which is created the first time you save something.</li>
       <li>Nothing goes to the internet unless you open an outside link or set up Gemini. With Gemini, your typed answers to general questions go to Google. On its free plan, Google may use them and people may read them, so leave out private details.</li>
@@ -290,6 +284,8 @@ function helpPage() {
 }
 
 // ----- Practice -----
+// Open questions whose last answer missed a point, weakest first.
+const missedQuestions = () => questions.filter(q => state.q[q.id]?.missed?.some(i => q.points?.[i])).sort((a, b) => state.q[a.id].score - state.q[b.id].score).slice(0, 12);
 const levelCounts = t => [1, 2, 3].map(n => { const qs = t.questions.filter(q => q.kind === 'open' && q.level === n); return { n, all: qs.length, done: qs.filter(q => state.q[q.id]).length }; }).filter(x => x.all);
 function practicePage(arg, level) {
   if (arg) return startSession(arg, level);
@@ -332,6 +328,11 @@ const resumeBanner = () => {
   return items ? `<div class="resume"><p><b>You have a set in progress.</b> ${items.filter(x => x.status === 'answered').length} of ${items.length} answered. Your typed answers are saved.</p><a class="btn primary" href="#/practice/resume">Continue</a></div>` : '';
 };
 
+const mockBanner = () => {
+  const m = state.mock;
+  return m ? `<div class="resume"><p><b>You have a mock interview in progress.</b> ${esc(ROLES[m.role]?.name ?? '')}${m.at < m.items.length ? `, question ${m.at + 1} of ${m.items.length}` : ', ready to score'}. The clock is stopped.</p><a class="btn primary" href="#/mock/resume">Continue</a></div>` : '';
+};
+
 function startSession(kind, level) {
   if (kind === 'resume') {
     const items = state.session?.items.flatMap(unpack) ?? [];
@@ -344,6 +345,7 @@ function startSession(kind, level) {
     due: () => due,
     skipped: () => questions.filter(q => state.skipped[q.id]),
     weak: () => questions.filter(q => state.q[q.id]?.score < 0.6).sort((a, b) => state.q[a.id].score - state.q[b.id].score),
+    missed: missedQuestions,
     new: () => fresh.slice(0, 10),
     level: () => [...fresh, ...shuffle(questions.filter(q => state.q[q.id]))].filter(q => q.kind === 'open' && q.level === Number(level)).slice(0, 10),
     mixed: () => { const first = [...due, ...fresh]; return (first.length >= 10 ? first : [...first, ...shuffle(questions.filter(q => !first.includes(q)))]).slice(0, 10); },
@@ -643,22 +645,25 @@ function challengePage(id) {
 const tableHtml = t => (t.columns.length ? `<div class="scroll"><table><thead><tr>${t.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.values.slice(0, 50).map(r => `<tr>${r.map(v => `<td>${v === null ? '<i>null</i>' : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p>No rows.</p>');
 
 // ----- Mock interview -----
-function mockPage() {
-  page(`<h1>Mock interview</h1><p>Timed questions in a real order, with no hints. You score yourself at the end.</p>
+function mockPage(arg) {
+  if (arg === 'resume' && resumeMock()) return;
+  page(`<h1>Mock interview</h1><p>Timed questions in a real order, with no hints. You score yourself at the end. If you have to leave, you can continue later.</p>
+    ${mockBanner()}
     <form id="mock"><fieldset><legend>Role</legend><div class="picks">${Object.entries(ROLES).map(([k, r], i) => `<label class="pick"><input type="radio" name="role" value="${k}"${(ROLES[state.settings.role] ? k === state.settings.role : i === 0) ? ' checked' : ''}>${r.name}</label>`).join('')}</div></fieldset>
     <fieldset><legend>Length</legend><div class="picks">${[[4, 'Short', 12], [8, 'Medium', 25], [12, 'Full', 40]].map(([n, t, mins]) => `<label class="pick"><input type="radio" name="n" value="${n}"${n === 8 ? ' checked' : ''}><span>${t}<small>${n} questions, about ${mins} minutes</small></span></label>`).join('')}</div></fieldset>
     <label class="radio"><input type="checkbox" name="speak"${state.settings.speak ? ' checked' : ''}>Read each question aloud</label>
     <div class="actions"><button class="btn primary">Start interview</button></div></form>`);
   $('#mock').addEventListener('submit', e => {
     e.preventDefault();
+    if (state.mock && !confirm('Start a new interview? The one in progress will be lost.')) return;
     const f = new FormData(e.target);
     Object.assign(state.settings, { role: f.get('role'), speak: f.has('speak') });
     save();
-    runMock(f.get('role'), Number(f.get('n')), f.has('speak'));
+    startMock(f.get('role'), Number(f.get('n')), f.has('speak'));
   });
 }
 
-function runMock(roleId, n, speak) {
+function startMock(roleId, n, speak) {
   const role = ROLES[roleId];
   // Keep the opening, spread the middle, and end on the last slot.
   const slots = n >= role.draw.length ? role.draw : Array.from({ length: n }, (_, i) => role.draw[Math.round(i * (role.draw.length - 1) / (n - 1))]);
@@ -672,50 +677,77 @@ function runMock(roleId, n, speak) {
     used.add(q.id);
     return [q];
   });
-  const answers = [];
-  unsaved = () => answers.length > 0 || Boolean($('#answer')?.value.trim());
+  state.mock = { role: roleId, speak, at: 0, items: list.map(q => ({ id: q.id, answer: '', seconds: 0 })) };
+  save();
+  // From here the address means "this interview", so reloading the page continues it.
+  shownHash = '#/mock/resume';
+  history.replaceState(null, '', shownHash);
+  resumeMock();
+}
+
+// The unfinished interview is saved with the progress. Questions before `at` are answered; when none are left it is
+// time to score. Returns false when there is nothing to continue.
+function resumeMock() {
+  const m = state.mock, questionOf = x => questions.find(q => q.id === x.id);
+  if (!m) return false;
+  if (!m.items.every(questionOf)) {  // a question was edited or removed
+    m.at = m.items.slice(0, m.at).filter(questionOf).length;
+    m.items = m.items.filter(questionOf);
+    delete m.judged;
+    delete m.hits;
+  }
+  if (!m.items.length) { state.mock = null; save(); return false; }
   const LIMIT = 180;
   let timer;
   const quiet = () => { clearInterval(timer); if ('speechSynthesis' in window) speechSynthesis.cancel(); };
-  const guard = e => e.preventDefault();
-  addEventListener('beforeunload', guard);
-  cleanup = () => { quiet(); removeEventListener('beforeunload', guard); };
-  const ask = i => {
+  cleanup = () => { quiet(); save(); };  // keeps the time used so far
+  const ask = () => {
     quiet();
-    if (i >= list.length) return review();
-    const q = list[i], start = Date.now();
-    page(`<p class="back"><span>Question ${i + 1} of ${list.length}</span><span id="clock" class="clock"></span></p><h1 class="question">${rich(q.text)}</h1>
-      <label class="answer">Notes on what you said<textarea id="answer" rows="8" placeholder="Speak your answer, then note the main points. Or write the whole answer."></textarea></label>
-      <div class="actions"><button class="btn primary" id="next">${i === list.length - 1 ? 'Finish and score' : 'Next question'}</button><button class="btn quiet" id="stop">Stop here and score</button></div>`);
-    $('#answer').focus();
-    const tick = () => { const left = LIMIT - Math.floor((Date.now() - start) / 1000); const c = $('#clock'); c.textContent = left >= 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left` : `${Math.floor(-left / 60)}:${String(-left % 60).padStart(2, '0')} over`; c.classList.toggle('over', left < 0); };
+    if (m.at >= m.items.length) return review();
+    const i = m.at, it = m.items[i], q = questionOf(it), used = it.seconds, start = Date.now();
+    page(`<p class="back"><span>Question ${i + 1} of ${m.items.length}</span><span id="clock" class="clock"></span></p><h1 class="question">${rich(q.text)}</h1>
+      <label class="answer">Notes on what you said<textarea id="answer" rows="8" placeholder="Speak your answer, then note the main points. Or write the whole answer.">${esc(it.answer)}</textarea></label>
+      <div class="actions"><button class="btn primary" id="next">${i === m.items.length - 1 ? 'Finish and score' : 'Next question'}</button><button class="btn quiet" id="stop">Stop here and score</button></div>
+      <p class="hint">Your notes are saved as you type. The clock stops if you leave this page.</p>`);
+    const box = $('#answer');
+    box.focus();
+    const tick = () => { it.seconds = used + Math.floor((Date.now() - start) / 1000); const left = LIMIT - it.seconds, c = $('#clock'); c.textContent = left >= 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left` : `${Math.floor(-left / 60)}:${String(-left % 60).padStart(2, '0')} over`; c.classList.toggle('over', left < 0); };
     tick();
     timer = setInterval(tick, 500);
-    if (speak && 'speechSynthesis' in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(q.text.replace(/`/g, '')), { lang: 'en-GB', rate: 0.95 }));
-    const store = () => answers.push({ q, answer: $('#answer').value, seconds: Math.round((Date.now() - start) / 1000) });
-    $('#next').onclick = () => { store(); ask(i + 1); };
-    $('#stop').onclick = () => { store(); quiet(); review(); };
+    if (m.speak && 'speechSynthesis' in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(q.text.replace(/`/g, '')), { lang: 'en-GB', rate: 0.95 }));
+    box.addEventListener('input', () => { it.answer = box.value; save(); });
+    const go = () => { m.at++; save(); ask(); };
+    $('#next').onclick = go;
+    $('#stop').onclick = () => { m.items.length = i + 1; go(); };
   };
   const review = async () => {
-    const judged = await judge(answers);
-    if (!judged) return;
-    const why = judged.find(r => r.failed)?.note;
-    page(`<h1>Score your answers</h1><p>Tick the points you made. Points found in your notes are already ticked.</p>${why ? `<p class="bad">${esc(why)} Word matching was used instead.</p>` : ''}
-      ${answers.map(({ q, answer, seconds }, i) => `<section class="panel" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${answer.trim() ? `<p class="hint">${esc(scoredBy(judged[i]))}</p>` : ''}${pointChecks(q, answer, `r${i}`, null, judged[i])}${judged[i].points ? comments(judged[i]) : ''}</section>`).join('')}
-      <div class="actions stick"><button class="btn primary" id="done">Save results</button></div>`);
-    $('#done').onclick = () => {
-      const items = answers.map(({ q, answer, seconds }, i) => {
-        const h = readChecks($(`[data-r="${i}"]`));
-        record(q, share(h), missedOf(h));
-        return { id: q.id, topic: q.topic, text: q.text, score: share(h), seconds, answer };
-      });
-      state.mocks.unshift({ at: new Date().toISOString(), role: roleId, score: items.reduce((s, x) => s + x.score, 0) / items.length, items });
+    const answers = m.items.map(x => ({ ...x, q: questionOf(x) }));
+    if (!m.judged) {
+      const judged = await judge(answers);
+      if (!judged) return;  // left the page; scoring starts again on return
+      m.judged = judged;
       save();
-      unsaved = () => false;
+    }
+    const judged = m.judged, why = judged.find(r => r.failed)?.note;
+    page(`<h1>Score your answers</h1><p>Tick the points you made. Points found in your notes are already ticked.</p>${why ? `<p class="bad">${esc(why)} Word matching was used instead.</p>` : ''}
+      ${answers.map(({ q, answer, seconds }, i) => `<section class="panel" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${answer.trim() ? `<p class="hint">${esc(scoredBy(judged[i]))}</p>` : ''}${pointChecks(q, answer, `r${i}`, m.hits?.[i], judged[i])}${judged[i].points ? comments(judged[i]) : ''}</section>`).join('')}
+      <div class="actions stick"><button class="btn primary" id="done">Save results</button></div>`);
+    const ticks = () => answers.map((_, i) => readChecks($(`[data-r="${i}"]`)));
+    main.querySelectorAll('[data-r] input').forEach(c => c.addEventListener('change', () => { m.hits = ticks(); save(); }));
+    $('#done').onclick = () => {
+      const hits = ticks();
+      const items = answers.map(({ q, answer, seconds }, i) => {
+        record(q, share(hits[i]), missedOf(hits[i]));
+        return { id: q.id, topic: q.topic, text: q.text, score: share(hits[i]), seconds, answer };
+      });
+      state.mocks.unshift({ at: new Date().toISOString(), role: m.role, score: items.reduce((s, x) => s + x.score, 0) / items.length, items });
+      state.mock = null;
+      save();
       location.hash = '#/results';
     };
   };
-  ask(0);
+  ask();
+  return true;
 }
 
 // ----- Stories -----
@@ -750,13 +782,13 @@ function planPage() {
 
 // ----- Results -----
 function resultsPage() {
-  const missed = questions.filter(q => state.q[q.id]?.missed?.length).sort((a, b) => state.q[a.id].score - state.q[b.id].score).slice(0, 12);
+  const missed = missedQuestions();
   const days = Array.from({ length: 14 }, (_, i) => today(i - 13)).map(d => ({ d, n: state.days[d] ?? 0 }));
   const max = Math.max(1, ...days.map(d => d.n));
   page(`<h1>Results</h1>
     <section><h2>Answers in the last 14 days</h2><div class="bars" role="img" aria-label="${esc(days.map(d => `${d.d}: ${d.n}`).join(', '))}">${days.map(({ d, n }) => `<div${d === today() ? ' class="now"' : ''}><span>${n || ''}</span><i style="height:${(n / max) * 90}px"></i><small>${Number(d.slice(8))}</small></div>`).join('')}</div></section>
     <section><h2>Mock interviews</h2>${state.mocks.length ? state.mocks.map(m => `<details><summary>${pct(m.score)} <small>${esc(ROLES[m.role]?.name ?? m.role)}, ${new Date(m.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></summary><ul class="rows">${m.items.map(x => `<li><a href="#/topic/${x.topic}">${rich(x.text)}</a><span>${pct(x.score)} in ${Math.floor(x.seconds / 60)}:${String(x.seconds % 60).padStart(2, '0')}</span></li>`).join('')}</ul></details>`).join('') : '<p>None yet. <a href="#/mock">Take your first one</a>.</p>'}</section>
-    <section><h2>Points you keep missing</h2>${missed.length ? `<ul class="rows stacked">${missed.map(q => `<li><a href="#/topic/${q.topic}">${rich(q.text)}</a><ul class="notes">${state.q[q.id].missed.filter(i => q.points?.[i]).map(i => `<li>${rich(q.points[i].text)}</li>`).join('')}</ul></li>`).join('')}</ul>` : '<p>Points you leave unticked will be listed here.</p>'}</section>
+    <section><h2>Points you keep missing</h2>${missed.length ? `<p>From your latest answers, weakest first. Answer these again and the points you get will leave this list.</p><p><a class="btn primary" href="#/practice/missed">Practise ${missed.length === 1 ? 'this question' : `these ${missed.length} questions`}</a></p><ul class="rows stacked">${missed.map(q => `<li><a href="#/topic/${q.topic}">${rich(q.text)}</a><ul class="notes">${state.q[q.id].missed.filter(i => q.points?.[i]).map(i => `<li>${rich(q.points[i].text)}</li>`).join('')}</ul></li>`).join('')}</ul>` : '<p>Points you leave unticked will be listed here.</p>'}</section>
     <section><h2>Back up your progress</h2><p>Progress is saved in <code>data/progress.json</code> in the project folder.</p><div class="actions"><button class="btn" id="export">Download a copy</button><label class="btn">Restore a copy<input type="file" id="import" accept=".json" hidden></label></div></section>
     <section><h2>Start again</h2><p>A copy of your progress is downloaded first, so you can restore it above if you change your mind.</p>
       <ul class="rows"><li><div><b>Reset scores</b><br><small>Clears question scores, review dates, skipped questions, mock interviews and daily counts. Keeps your stories, code and ticked CV points.</small></div><button class="btn" data-reset="scores">Reset scores</button></li>
