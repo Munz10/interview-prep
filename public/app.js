@@ -23,6 +23,11 @@ const band = s => (s.done === 0 ? 'none' : s.ready >= 0.75 ? 'strong' : s.ready 
 const day = d => new Date(`${d}T00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const reviewText = (q, score, old) => { const { gap, why } = nextReview(q, score, old); return `This question comes back ${gap === 1 ? 'tomorrow' : `in ${gap} days`}, because ${why}.`; };
 const LEVELS = { 1: 'Basic', 2: 'Intermediate', 3: 'Hard' };
+const levelTag = n => `<span class="level l${n}">${LEVELS[n]}</span>`;
+const fill = s => `<span class="fill ${band(s)}" style="--v:${pct(s.ready)}" aria-hidden="true"></span>`;
+const langOf = c => c.lang ?? (c.type === 'sql' ? 'SQL' : 'JavaScript');
+const filterRow = (name, list, now, more = '') => `<div class="filter" role="group" aria-label="${name}">${list.map(x => `<button data-f="${esc(x)}" aria-pressed="${x === now}">${esc(x)}</button>`).join('')}${more}</div>`;
+const chosen = { learn: 'All', code: 'All', unsolved: false };  // filters, kept until the page is reloaded
 
 function toast(msg, sticky = false) {
   const t = $('#toast');
@@ -34,19 +39,41 @@ function toast(msg, sticky = false) {
 
 function page(html) {
   main.innerHTML = html;
+  document.title = `${$('h1')?.textContent ?? ''} - Interview Prep`;
   scrollTo(0, 0);
 }
 
 // ----- Navigation -----
 const NAV = [
-  ['', 'Today'], ['learn', 'Learn'], ['practice', 'Practice'], ['code', 'Code'], ['mock', 'Mock interview'],
-  ['work', 'Your work'], ['stories', 'Stories'], ['plan', '8-week plan'], ['results', 'Results'], ['help', 'How it works'],
+  ['Every day', [['', 'Today'], ['learn', 'Learn'], ['practice', 'Practice'], ['code', 'Code'], ['mock', 'Mock interview']]],
+  ['About you', [['work', 'Your work'], ['stories', 'Stories']]],
+  ['Progress', [['plan', '8-week plan'], ['results', 'Results'], ['help', 'How it works']]],
 ];
 function drawNav(current) {
-  const due = questions.filter(isDue).length;
-  $('#nav').innerHTML = `<a class="brand" href="#/">Interview Prep</a><ul>${NAV.map(([id, label]) =>
-    `<li><a href="#/${id}"${id === current ? ' aria-current="page"' : ''}>${label}${id === 'practice' && due ? ` <span class="count" title="${due} due for review">${due}</span>` : ''}</a></li>`).join('')}</ul>`;
+  const due = questions.filter(isDue).length, theme = document.documentElement.dataset.theme ?? '';
+  $('#nav').className = '';
+  $('#nav').innerHTML = `<div class="top"><a class="brand" href="#/">Interview Prep</a><button id="menu" aria-expanded="false" aria-controls="links">Menu</button></div>
+    <div id="links">${NAV.map(([title, list]) => `<h2>${title}</h2><ul>${list.map(([id, label]) =>
+    `<li><a href="#/${id}"${id === current ? ' aria-current="page"' : ''}>${label}${id === 'practice' && due ? ` <span class="count" title="${due} due for review">${due}</span>` : ''}</a></li>`).join('')}</ul>`).join('')}
+    <label class="theme">Colours<select>${[['', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([v, name]) => `<option value="${v}"${v === theme ? ' selected' : ''}>${name}</option>`).join('')}</select></label></div>`;
+  $('#menu').onclick = e => e.target.setAttribute('aria-expanded', $('#nav').classList.toggle('open'));
+  $('#nav select').onchange = e => {
+    const v = e.target.value;
+    if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('theme', v); } catch { /* the choice lasts until the page is reloaded */ }
+  };
 }
+
+// The back button returns to the same place in a long list. A clicked link starts at the top.
+const spots = {}, LISTS = ['', 'learn', 'topic', 'code', 'work', 'plan'];
+let clicked = false;
+history.scrollRestoration = 'manual';
+addEventListener('click', e => {
+  const link = e.target.closest?.('a[href^="#/"]');
+  if (!link) return;
+  if (link.hash !== location.hash) clicked = true;
+  else if ($('#nav.open')) $('#menu').click();  // the page doesn't change, so close the phone menu here
+}, true);
 
 const PAGES = { '': todayPage, learn: learnPage, topic: topicPage, practice: practicePage, code: codePage, mock: mockPage, work: workPage, stories: storiesPage, plan: planPage, results: resultsPage, help: helpPage };
 function route() {
@@ -54,6 +81,7 @@ function route() {
     history.replaceState(null, '', shownHash || '#/'); // stay on this page
     return;
   }
+  spots[shownHash] = scrollY;
   shownHash = location.hash;
   unsaved = () => false;
   cleanup();
@@ -63,6 +91,8 @@ function route() {
   const show = PAGES[name] ?? todayPage;
   drawNav(name === 'topic' ? (byId[arg]?.group === 'Your work' ? 'work' : 'learn') : name);
   show(arg, more);
+  if (!clicked && LISTS.includes(name)) scrollTo(0, spots[location.hash] ?? 0);
+  clicked = false;
 }
 
 // ----- Today -----
@@ -87,7 +117,7 @@ function todaySteps() {
       text: !topic ? 'You have answered every question.' : fresh >= NEW_PER_DAY ? `Done. You answered ${fresh} new questions today.`
         : `${planned ? `From week ${week.week} of your plan` : `Week ${week.week} is finished, so this is from another topic`}, ${plural(left, 'new question')} left. Read the notes, then choose "Practise this topic" and answer at least ${NEW_PER_DAY}.` },
     { done: coded || !task, title: task && !coded ? `Code: ${task.title}` : 'Code', href: `#/code/${task?.id}`, button: 'Open task',
-      text: coded ? 'Done. You solved a task today.' : task ? `${task.lang ?? (task.type === 'sql' ? 'SQL' : 'JavaScript')}, ${LEVELS[task.level].toLowerCase()}. Try it before you look at the solution.` : 'You have solved every task.' },
+      text: coded ? 'Done. You solved a task today.' : task ? `${langOf(task)}, ${LEVELS[task.level].toLowerCase()}. Try it before you look at the solution.` : 'You have solved every task.' },
   ] };
 }
 
@@ -97,22 +127,29 @@ function todayPage() {
   const cautions = topics.flatMap(t => t.cautions).filter(c => !state.fixed[c.id]).length;
   const { week, steps } = todaySteps();
   const next = steps.findIndex(x => !x.done);
+  const days = Array.from({ length: 7 }, (_, i) => today(i - 6)).map(d => ({ d, n: state.days[d] ?? 0 }));
   page(`
-    <header class="lead">
+    <header>
       <h1>${s.done === 0 ? 'Start here' : next === -1 ? "You're done for today" : 'What to do today'}</h1>
       <p>${s.done === 0
         ? 'Work down this list each day. It takes about 30 minutes. <a href="#/help">See how the app works</a> first if you are new to it.'
-        : `You've answered ${s.done} of ${s.all} questions. Overall readiness is ${pct(s.ready)}. <a href="#/help">What does this mean?</a>`}</p>
+        : next === -1 ? 'All three steps are finished. Come back tomorrow, or keep going below.' : `${plural(steps.filter(x => !x.done).length, 'step')} left. Start with the marked one.`}</p>
       ${resumeBanner()}
-      <ol class="steps">${steps.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><div><h2>${esc(x.title)}</h2><p>${esc(x.text)}</p></div>${x.done ? `<span class="good">${x.label ?? 'Done'}</span>` : `<a class="btn${i === next ? ' primary' : ''}" href="${x.href}">${x.button}</a>`}</li>`).join('')}</ol>
-      <div class="inline"><label>Week of your study plan<select id="week">${PLAN.map(w => `<option value="${w.week}"${w === week ? ' selected' : ''}>Week ${w.week}: ${esc(w.revise)}</option>`).join('')}</select></label></div>
-      <p>${next === -1 ? 'Want to do more?' : 'Have more time?'} <a href="#/mock">Take a mock interview</a> or <a href="#/practice/mixed">answer 10 mixed questions</a>.</p>
+      <div class="today"><div><ol class="steps">${steps.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><div><h2>${esc(x.title)}</h2><p>${esc(x.text)}</p></div>${x.done ? `<span class="tag">${x.label ?? 'Done'}</span>` : `<a class="btn${i === next && !state.session ? ' primary' : ''}" href="${x.href}">${x.button}</a>`}</li>`).join('')}</ol>
+      <p class="more">${next === -1 ? 'Want to do more?' : 'Have more time?'} <a href="#/mock">Take a mock interview</a> or <a href="#/practice/mixed">answer 10 mixed questions</a>.</p></div>
+      <aside class="side"><h2>Your progress</h2>
+        <p class="big">${pct(s.ready)} <small>ready</small></p>${fill(s)}
+        <p class="hint">${s.done} of ${s.all} questions answered. <a href="#/help">What does this mean?</a></p>
+        <ol class="week7" aria-label="Answers in the last 7 days">${days.map(({ d, n }) => `<li class="${n ? 'on' : ''}"><b>${n}</b>${new Date(`${d}T00:00`).toLocaleDateString([], { weekday: 'short' }).slice(0, 2)}</li>`).join('')}</ol>
+        <p class="hint">Answers in the last 7 days</p>
+        <label>Week of your study plan<select id="week">${PLAN.map(w => `<option value="${w.week}"${w === week ? ' selected' : ''}>Week ${w.week}: ${esc(w.revise)}</option>`).join('')}</select></label>
+      </aside></div>
     </header>
     <section>
       <h2>Your readiness map</h2>
-      <p class="hint">Each block is a topic. It fills as you answer its questions well. Open one to study it.</p>
+      <p class="hint">Each block is a topic. Its bar grows as you answer its questions well. Open one to study it.</p>
       ${readinessMap()}
-      <p class="legend"><span class="key none"></span>Not started <span class="key weak"></span>Below 40% <span class="key mid"></span>40 to 74% <span class="key strong"></span>75% or more</p>
+      <p class="legend"><span class="key"></span>Not started <span class="key weak"></span>Started, below 40% <span class="key mid"></span>40 to 74% <span class="key strong"></span>75% or more</p>
     </section>
     <div class="cols">
       <section>
@@ -132,32 +169,37 @@ function readinessMap() {
   const groups = [...new Set(topics.map(t => t.group))].sort((a, b) => (b === 'Your work') - (a === 'Your work'));
   return `<div class="map">${groups.map(g => `<h3>${g}</h3><div class="blocks">${topics.filter(t => t.group === g).map(t => {
     const s = strength(t.questions);
-    return `<a class="block ${band(s)}" href="#/topic/${t.id}" style="--fill:${pct(s.ready)}"><span>${esc(t.title.replace(/^Projects?: /, ''))}</span><small>${s.done ? pct(s.ready) : plural(s.all, 'question')}</small></a>`;
+    return `<a class="block" href="#/topic/${t.id}"><span>${esc(t.title.replace(/^Projects?: /, ''))}${s.done ? ` <small>${pct(s.ready)}</small>` : ''}</span>${fill(s)}</a>`;
   }).join('')}</div>`).join('')}</div>`;
 }
 
 // ----- Learn -----
 function learnPage() {
   const groups = [...new Set(topics.map(t => t.group))].filter(g => g !== 'Your work');
-  page(`<h1>Learn</h1>
-    <label class="search">Search notes and questions<input type="search" id="search" autocomplete="off" placeholder="idempotent, goroutine, index"></label>
-    <div id="found">${groups.map(g => `<section><h2>${g}</h2><ul class="topics">${topics.filter(t => t.group === g).map(topicRow).join('')}</ul></section>`).join('')}</div>`);
-  const initial = $('#found').innerHTML;
+  if (!groups.includes(chosen.learn)) chosen.learn = 'All';
+  page(`<h1>Learn</h1><p>Read the notes and model answers for a topic, then practise it.</p>
+    <label class="search">Search notes and questions<input type="search" id="search" autocomplete="off" placeholder="Try idempotent, goroutine or index"></label>
+    <div id="found"></div>`);
+  const list = () => {
+    $('#found').innerHTML = filterRow('Topic group', ['All', ...groups], chosen.learn) + groups.filter(g => chosen.learn === 'All' || g === chosen.learn).map(g => `<section><h2>${g}</h2><ul class="grid">${topics.filter(t => t.group === g).map(topicCard).join('')}</ul></section>`).join('');
+    $('#found').querySelectorAll('[data-f]').forEach(b => (b.onclick = () => { chosen.learn = b.dataset.f; list(); $(`[data-f="${chosen.learn}"]`).focus(); }));
+  };
+  list();
   $('#search').addEventListener('input', e => {
     const term = e.target.value.trim().toLowerCase();
-    if (term.length < 2) return ($('#found').innerHTML = initial);
+    if (term.length < 2) return list();
     const hits = topics.flatMap(t => [
       ...t.notes.filter(n => n.toLowerCase().includes(term)).map(n => ({ t, text: n })),
       ...t.questions.filter(q => `${q.text} ${(q.points ?? []).map(p => p.plain).join(' ')} ${q.why ?? ''}`.toLowerCase().includes(term)).map(q => ({ t, text: q.text })),
     ]);
     $('#found').innerHTML = hits.length
-      ? `<p>${plural(hits.length, 'result')}</p><ul class="rows stacked">${hits.slice(0, 60).map(h => `<li><a href="#/topic/${h.t.id}">${esc(h.t.title)}</a><span>${rich(h.text)}</span></li>`).join('')}</ul>`
+      ? `<p>${plural(hits.length, 'result')}${hits.length > 60 ? ', first 60 shown' : ''}</p><ul class="rows stacked">${hits.slice(0, 60).map(h => `<li><a href="#/topic/${h.t.id}">${esc(h.t.title)}</a><span>${rich(h.text)}</span></li>`).join('')}</ul>`
       : '<p>No matches. Try a shorter word.</p>';
   });
 }
-function topicRow(t) {
+function topicCard(t) {
   const s = strength(t.questions);
-  return `<li><a href="#/topic/${t.id}"><strong>${esc(t.title)}</strong><span>${t.week ? `Week ${t.week}, ` : ''}${plural(s.all, 'question')}</span></a><meter min="0" max="1" value="${s.ready}" aria-label="Readiness ${pct(s.ready)}"></meter></li>`;
+  return `<li><a class="topic" href="#/topic/${t.id}"><strong>${esc(t.title)}</strong><span><span>${s.done ? `${s.done} of ${s.all} answered` : plural(s.all, 'question')}</span><span>${s.done ? `${pct(s.ready)} ready` : t.week ? `Week ${t.week}` : ''}</span></span>${fill(s)}</a></li>`;
 }
 
 function topicPage(id) {
@@ -169,17 +211,18 @@ function topicPage(id) {
     <p class="back"><a href="#/${t.group === 'Your work' ? 'work' : 'learn'}">${t.group === 'Your work' ? 'Your work' : 'All topics'}</a></p>
     <h1>${esc(t.title)}</h1>
     <div class="actions"><a class="btn primary" href="#/practice/${t.id}">Practise this topic</a><span>${s.done} of ${s.all} answered, readiness ${pct(s.ready)}</span></div>
-    <p class="chips">Or one level: ${levelCounts(t).map(x => `<a href="#/practice/${t.id}/${x.n}">${LEVELS[x.n]}, ${x.done} of ${x.all} answered</a>`).join('')}</p>
+    <p class="chips">Or one level: ${levelCounts(t).map(x => `<a href="#/practice/${t.id}/${x.n}">${LEVELS[x.n]} <small>${x.done} of ${x.all} answered</small></a>`).join('')}</p>
     ${t.pitch ? `<section><h2>Say it in 30 seconds</h2><p class="pitch">${rich(t.pitch)}</p></section>` : ''}
     ${t.cautions.length ? `<section><h2>Check before the interview</h2>${cautionList(t.cautions)}</section>` : ''}
     ${t.notes.length ? `<section><h2>Know this first</h2><ul class="notes">${t.notes.map(n => `<li>${rich(n)}</li>`).join('')}</ul></section>` : ''}
-    <section><h2>Questions and answers</h2><p class="hint">Try to answer in your head before you open one.</p>
-      ${[...t.questions].sort((a, b) => (a.kind === 'choice') - (b.kind === 'choice') || a.level - b.level).map(q => `<details><summary>${rich(q.text)} <small>${q.kind === 'open' ? LEVELS[q.level] : 'Multiple choice'}</small>${state.q[q.id] ? ` <small>last score ${pct(state.q[q.id].score)}, ${isDue(q) ? 'due now' : `back on ${day(state.q[q.id].due)}`}</small>` : ''}</summary>${answerHtml(q)}</details>`).join('')}
+    <section class="qa"><h2>Questions and answers</h2><p class="hint">Try to answer in your head before you open one.</p>
+      ${[...t.questions].sort((a, b) => (a.kind === 'choice') - (b.kind === 'choice') || a.level - b.level).map(q => `<details><summary><span>${rich(q.text)}</span>${state.q[q.id] ? ` <small>last score ${pct(state.q[q.id].score)}, ${isDue(q) ? 'due now' : `back on ${day(state.q[q.id].due)}`}</small>` : ''} ${q.kind === 'open' ? levelTag(q.level) : '<small>Multiple choice</small>'}</summary>${answerHtml(q)}</details>`).join('')}
     </section>
-    ${tasks.length ? `<section><h2>Code it</h2><ul class="rows">${tasks.map(c => `<li><a href="#/code/${c.id}">${esc(c.title)}</a><span>${state.code[c.id]?.passed ? 'Solved' : LEVELS[c.level]}</span></li>`).join('')}</ul></section>` : ''}
+    ${tasks.length ? `<section><h2>Code it</h2><ul class="rows tasks">${tasks.map(taskRow).join('')}</ul></section>` : ''}
     ${t.links.length ? `<section><h2>Read more</h2><p class="hint">These links need the internet.</p><ul class="notes">${t.links.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join('')}</ul></section>` : ''}`);
   bindCautions();
 }
+const taskRow = c => `<li><a href="#/code/${c.id}"${state.code[c.id]?.passed ? ' class="solved"' : ''}><span>${esc(c.title)}</span>${levelTag(c.level)}</a></li>`;
 const answerHtml = q => q.kind === 'open'
   ? `<ul class="notes">${q.points.map(p => `<li>${rich(p.text)}</li>`).join('')}</ul>`
   : `<p><b>${rich(q.options.find(o => o.right).text)}</b></p><p>${rich(q.why)}</p>`;
@@ -195,7 +238,7 @@ function bindCautions() {
 function workPage() {
   const list = topics.filter(t => t.group === 'Your work');
   page(`<h1>Your work</h1><p>Interviewers spend most of their time here. Know each pitch, and settle the points under it before you apply.</p>
-    ${list.map(t => `<section class="work"><h2><a href="#/topic/${t.id}">${esc(t.title)}</a></h2>${t.pitch ? `<p>${rich(t.pitch)}</p>` : ''}${t.cautions.length ? cautionList(t.cautions) : ''}<p><a href="#/practice/${t.id}">Practise ${plural(t.questions.length, 'question')}</a></p></section>`).join('')}`);
+    ${list.map(t => `<section class="panel"><h2><a href="#/topic/${t.id}">${esc(t.title)}</a><small>${strength(t.questions).done} of ${t.questions.length} answered</small></h2>${t.pitch ? `<p>${rich(t.pitch)}</p>` : ''}${t.cautions.length ? cautionList(t.cautions) : ''}<p><a class="btn" href="#/practice/${t.id}">Practise ${plural(t.questions.length, 'question')}</a></p></section>`).join('')}`);
   bindCautions();
 }
 
@@ -251,7 +294,7 @@ const levelCounts = t => [1, 2, 3].map(n => { const qs = t.questions.filter(q =>
 function practicePage(arg, level) {
   if (arg) return startSession(arg, level);
   const count = f => questions.filter(f).length;
-  const card = (href, title, text, n) => `<li>${n ? `<a class="card" href="#/practice/${href}">` : '<div class="card empty">'}<b>${n}</b><strong>${title}</strong><span>${text}</span>${n ? '</a>' : '</div>'}</li>`;
+  const card = (href, title, text, n) => `<li>${n ? `<a class="card${href === 'due' ? ' first' : ''}" href="#/practice/${href}">` : '<div class="card empty">'}<b>${n}</b><strong>${title}</strong><span>${text}</span>${n ? '</a>' : '</div>'}</li>`;
   page(`<h1>Practice</h1><p>Write your answer, then compare it with the key points. Your score decides when the question comes back.</p>
     ${resumeBanner()}
     <ul class="cards">
@@ -266,7 +309,7 @@ function practicePage(arg, level) {
     <p>New to this, or a while since you used it? Start with Basic. Each set has up to ten questions from all topics, new ones first.</p>
     <ul class="cards">${Object.entries({ 1: 'What it is and why it is used', 2: 'How you use it and what goes wrong', 3: 'Design, trade-offs and hard problems' }).map(([n, text]) => {
       const all = questions.filter(q => q.kind === 'open' && q.level === Number(n));
-      return `<li><a class="card" href="#/practice/level/${n}"><b>${all.length}</b><strong>${LEVELS[n]}</strong><span>${text}</span><span>${all.filter(q => state.q[q.id]).length} answered</span></a></li>`;
+      return `<li><a class="card" href="#/practice/level/${n}"><b>${all.length}</b><strong>${LEVELS[n]}</strong><span>${text}</span><span>${all.filter(q => state.q[q.id]).length} answered, ${pct(strength(all).ready)} ready</span>${fill(strength(all))}</a></li>`;
     }).join('')}</ul>
     <h2>One topic</h2>
     <form id="pick" class="inline"><label>Topic<select>${[...new Set(topics.map(t => t.group))].map(g => `<optgroup label="${g}">${topics.filter(t => t.group === g).map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Level<select name="level"><option value="">All, basic first</option></select></label><button class="btn primary">Practise</button></form>`);
@@ -376,7 +419,7 @@ function track(items, now) {
     <p class="hint">${done} answered, ${skipped} skipped, ${items.length - done - skipped} to go</p></nav>`;
 }
 
-const qHead = (q, label, old = state.q[q.id]) => `<p class="back"><span>${label}</span><a href="#/topic/${q.topic}">${esc(byId[q.topic].title)}</a><span>${q.kind === 'open' ? LEVELS[q.level] : 'Multiple choice'}</span><span>${old ? `Last score ${pct(old.score)} on ${day(old.last)}` : 'New question'}</span></p><h1 class="question">${rich(q.text)}</h1>`;
+const qHead = (q, label, old = state.q[q.id]) => `<p class="back"><span>${label}</span><a href="#/topic/${q.topic}">${esc(byId[q.topic].title)}</a><span>${q.kind === 'open' ? levelTag(q.level) : 'Multiple choice'}</span><span>${old ? `Last score ${pct(old.score)} on ${day(old.last)}` : 'New question'}</span></p><h1 class="question">${rich(q.text)}</h1>`;
 
 function askQuestion(it, view) {
   const { q } = it;
@@ -438,20 +481,20 @@ function showPoints(it, view) {
   const old = it.status === 'answered' ? it.was : state.q[q.id] ?? null;
   page(`${view.head}
     <div class="result" id="result"><strong id="score"></strong><div><p id="verdict"></p><p class="hint" id="when"></p></div></div>
-    <section><h2>Your answer</h2><p class="mine">${esc(answer)}</p><button class="btn quiet" id="edit">Edit my answer</button></section>
+    <div class="compare"><section><h2>Your answer</h2><p class="mine">${esc(answer)}</p><button class="btn quiet" id="edit">Edit my answer</button></section>
     <section id="points"><h2>Key points</h2>
       <p class="hint">${esc(scoredBy(judged))}</p>
       ${judged.failed ? '<p><button class="btn" id="again">Try Gemini again</button></p>' : ''}
       ${pointChecks(q, answer, 'p', it.hits, judged)}</section>
-    <section id="ai"></section>
-    <div class="actions"><button class="btn primary" id="next">${view.last ? 'Save and finish' : 'Save and continue'}</button></div>`);
+    <section id="ai"></section></div>
+    <div class="actions stick"><button class="btn primary" id="next">${view.last ? 'Save and finish' : 'Save and continue'}</button></div>`);
   view.bind();
   const draw = () => {
     const h = readChecks($('#points')), score = share(h), level = score >= 0.8 ? 'strong' : score >= 0.5 ? 'mid' : 'weak';
     if (it.status !== 'answered') { it.hits = h; view.keep(); }
     $('#result').className = `result ${level}`;
     $('#score').textContent = pct(score);
-    $('#verdict').textContent = `${h.filter(Boolean).length} of ${h.length} points. ${{ strong: 'Strong answer.', mid: 'Good start. See what is missing below.', weak: 'This one needs more work. Read the points below.' }[level]}`;
+    $('#verdict').textContent = `${h.filter(Boolean).length} of ${h.length} points. ${{ strong: 'Strong answer.', mid: 'Good start. See which points are missing.', weak: 'This one needs more work. Read the key points.' }[level]}`;
     $('#when').textContent = reviewText(q, score, old);
   };
   main.querySelectorAll('#points input').forEach(c => c.addEventListener('change', draw));
@@ -523,19 +566,35 @@ function askChoice(it, view) {
 // ----- Code -----
 function codePage(id) {
   if (id) return challengePage(id);
-  const section = (title, hint, list) => !list.length ? '' : `<section><h2>${title}</h2><p class="hint">${hint}</p><ul class="rows">${list.map(c => `<li><a href="#/code/${c.id}">${esc(c.title)}</a><span>${c.lang ? `${c.lang}, ` : ''}${LEVELS[c.level].toLowerCase()}${state.code[c.id]?.passed ? ', <b class="good">solved</b>' : ''}</span></li>`).join('')}</ul></section>`;
-  const of = type => CHALLENGES.filter(c => c.type === type);
-  page(`<h1>Code</h1><p>${CHALLENGES.filter(c => state.code[c.id]?.passed).length} of ${CHALLENGES.length} solved.</p>
-    ${section('JavaScript', 'Tests run in this page.', of('js'))}
-    ${section('SQL', 'Runs on SQLite in this page, with small parcel tracking and vehicle repair tables.', of('sql'))}
-    ${section([...new Set(of('write').map(c => c.lang))].sort().join(', ').replace(/, ([^,]*)$/, ' and $1'), 'Write it here without help, then compare with a checklist. To compile it, paste it into your IDE.', of('write'))}`);
+  const hints = {
+    js: 'Tests run in this page.',
+    sql: 'Runs on SQLite in this page, with small parcel tracking and vehicle repair tables.',
+    write: 'Write it here without help, then compare with a checklist. To compile it, paste it into your IDE.',
+  };
+  const langs = [...new Set(CHALLENGES.map(langOf))], solved = c => state.code[c.id]?.passed;
+  if (!langs.includes(chosen.code)) chosen.code = 'All';
+  const s = { done: CHALLENGES.filter(solved).length };
+  s.ready = CHALLENGES.length ? s.done / CHALLENGES.length : 0;
+  page(`<h1>Code</h1><p>${s.done} of ${CHALLENGES.length} solved.</p>${fill(s)}
+    ${filterRow('Language', ['All', ...langs], chosen.code, `<label><input type="checkbox" id="unsolved"${chosen.unsolved ? ' checked' : ''}>Hide solved tasks</label>`)}
+    <div id="tasks"></div>`);
+  const list = () => {
+    main.querySelectorAll('[data-f]').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === chosen.code));
+    $('#tasks').innerHTML = langs.filter(l => chosen.code === 'All' || l === chosen.code).map(l => {
+      const all = CHALLENGES.filter(c => langOf(c) === l), shown = all.filter(c => !chosen.unsolved || !solved(c)).sort((a, b) => a.level - b.level);
+      return shown.length ? `<section><h2>${l}</h2><p class="hint">${hints[all[0].type]}</p><ul class="rows tasks">${shown.map(taskRow).join('')}</ul></section>` : '';
+    }).join('') || '<p>Every task here is solved.</p>';
+  };
+  main.querySelectorAll('[data-f]').forEach(b => (b.onclick = () => { chosen.code = b.dataset.f; list(); }));
+  $('#unsolved').onchange = e => { chosen.unsolved = e.target.checked; list(); };
+  list();
 }
 
 function challengePage(id) {
   const c = CHALLENGES.find(x => x.id === id);
   if (!c) return page('<h1>Task not found</h1><p><a href="#/code">See all tasks</a></p>');
   const saved = state.code[id] ?? {};
-  page(`<p class="back"><a href="#/code">All tasks</a><a href="#/topic/${c.topic}">${esc(byId[c.topic].title)}</a><span>${LEVELS[c.level]}</span></p>
+  page(`<p class="back"><a href="#/code">All tasks</a><a href="#/topic/${c.topic}">${esc(byId[c.topic].title)}</a>${levelTag(c.level)}${saved.passed ? '<span class="tag">Solved</span>' : ''}</p>
     <h1>${esc(c.title)}</h1><p>${rich(c.prompt)}</p>
     ${c.type === 'sql' ? `<div class="tables">${SQL_TABLES.map(([n, cols]) => `<details data-table="${n}"><summary><code>${n}</code> <small>${cols}</small></summary><div></div></details>`).join('')}</div>` : ''}
     <label class="answer">Your code<textarea id="code" class="code" rows="16" spellcheck="false" autocapitalize="off" autocomplete="off">${esc(saved.code ?? c.starter ?? '')}</textarea></label>
@@ -586,8 +645,8 @@ const tableHtml = t => (t.columns.length ? `<div class="scroll"><table><thead><t
 // ----- Mock interview -----
 function mockPage() {
   page(`<h1>Mock interview</h1><p>Timed questions in a real order, with no hints. You score yourself at the end.</p>
-    <form id="mock"><fieldset><legend>Role</legend>${Object.entries(ROLES).map(([k, r], i) => `<label class="radio"><input type="radio" name="role" value="${k}"${(ROLES[state.settings.role] ? k === state.settings.role : i === 0) ? ' checked' : ''}>${r.name}</label>`).join('')}</fieldset>
-    <fieldset><legend>Length</legend>${[[4, 'Short: 4 questions, about 12 minutes'], [8, 'Medium: 8 questions, about 25 minutes'], [12, 'Full: 12 questions, about 40 minutes']].map(([n, t]) => `<label class="radio"><input type="radio" name="n" value="${n}"${n === 8 ? ' checked' : ''}>${t}</label>`).join('')}</fieldset>
+    <form id="mock"><fieldset><legend>Role</legend><div class="picks">${Object.entries(ROLES).map(([k, r], i) => `<label class="pick"><input type="radio" name="role" value="${k}"${(ROLES[state.settings.role] ? k === state.settings.role : i === 0) ? ' checked' : ''}>${r.name}</label>`).join('')}</div></fieldset>
+    <fieldset><legend>Length</legend><div class="picks">${[[4, 'Short', 12], [8, 'Medium', 25], [12, 'Full', 40]].map(([n, t, mins]) => `<label class="pick"><input type="radio" name="n" value="${n}"${n === 8 ? ' checked' : ''}><span>${t}<small>${n} questions, about ${mins} minutes</small></span></label>`).join('')}</div></fieldset>
     <label class="radio"><input type="checkbox" name="speak"${state.settings.speak ? ' checked' : ''}>Read each question aloud</label>
     <div class="actions"><button class="btn primary">Start interview</button></div></form>`);
   $('#mock').addEventListener('submit', e => {
@@ -642,8 +701,8 @@ function runMock(roleId, n, speak) {
     if (!judged) return;
     const why = judged.find(r => r.failed)?.note;
     page(`<h1>Score your answers</h1><p>Tick the points you made. Points found in your notes are already ticked.</p>${why ? `<p class="bad">${esc(why)} Word matching was used instead.</p>` : ''}
-      ${answers.map(({ q, answer, seconds }, i) => `<section class="work" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${answer.trim() ? `<p class="hint">${esc(scoredBy(judged[i]))}</p>` : ''}${pointChecks(q, answer, `r${i}`, null, judged[i])}${judged[i].points ? comments(judged[i]) : ''}</section>`).join('')}
-      <div class="actions"><button class="btn primary" id="done">Save results</button></div>`);
+      ${answers.map(({ q, answer, seconds }, i) => `<section class="panel" data-r="${i}"><h2>${rich(q.text)}</h2><p class="hint">${esc(byId[q.topic].title)}, ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${seconds > LIMIT ? ', too long' : ''}</p>${answer.trim() ? `<p class="mine">${esc(answer)}</p>` : '<p class="hint">No notes.</p>'}${answer.trim() ? `<p class="hint">${esc(scoredBy(judged[i]))}</p>` : ''}${pointChecks(q, answer, `r${i}`, null, judged[i])}${judged[i].points ? comments(judged[i]) : ''}</section>`).join('')}
+      <div class="actions stick"><button class="btn primary" id="done">Save results</button></div>`);
     $('#done').onclick = () => {
       const items = answers.map(({ q, answer, seconds }, i) => {
         const h = readChecks($(`[data-r="${i}"]`));
@@ -663,8 +722,8 @@ function runMock(roleId, n, speak) {
 function storiesPage() {
   const parts = [['s', 'Situation', 2], ['t', 'Your task', 2], ['a', 'What you did', 5], ['r', 'Result, with a number if you can', 2], ['l', 'What you learned', 2]];
   const full = id => ['s', 't', 'a', 'r'].every(k => state.stories[id]?.[k]?.trim());
-  page(`<h1>Stories</h1><p>Prepare these and you can answer most behavioural questions. Use real events and say "I", not "we". They are saved as you type.</p>
-    ${STORIES.map(x => `<details><summary>${esc(x.title)} <small>${full(x.id) ? 'ready' : state.stories[x.id] ? 'started' : ''}</small></summary>
+  page(`<h1>Stories</h1><p>Prepare these and you can answer most behavioural questions. Use real events and say "I", not "we". They are saved as you type.</p><p>${STORIES.filter(x => full(x.id)).length} of ${STORIES.length} ready.</p>
+    ${STORIES.map(x => `<details><summary>${esc(x.title)} ${full(x.id) ? '<span class="tag">Ready</span>' : Object.values(state.stories[x.id] ?? {}).some(v => v.trim()) ? '<span class="tag now">Started</span>' : ''}</summary>
       <p class="hint">Idea: ${esc(x.hint)}</p>${parts.map(([k, label, rows]) => `<label class="answer">${label}<textarea rows="${rows}" data-s="${x.id}" data-k="${k}">${esc(state.stories[x.id]?.[k] ?? '')}</textarea></label>`).join('')}<p class="hint" data-len="${x.id}"></p></details>`).join('')}`);
   const length = id => {
     const words = Object.values(state.stories[id] ?? {}).join(' ').split(/\s+/).filter(Boolean).length;
@@ -684,8 +743,9 @@ function storiesPage() {
 
 // ----- Plan -----
 function planPage() {
+  const now = (PLAN.find(w => w.week === state.settings.week) ?? PLAN[0]).week;  // chosen on Today
   page(`<h1>8-week plan</h1><p>An example plan that shows how ready you are on each week's topics. Change it in <code>content/plan.js</code>.</p>
-    ${PLAN.map(w => { const qs = w.topics.flatMap(id => byId[id].questions); const s = strength(qs); return `<section class="week"><h2>Week ${w.week}: ${esc(w.revise)}</h2><p>${w.learn ? `Learn ${esc(w.learn)}. ` : ''}${w.build ? `Build: ${esc(w.build)}.` : ''}</p><meter min="0" max="1" value="${s.ready}" aria-label="Readiness"></meter> <span>${pct(s.ready)} ready, ${s.done} of ${s.all} answered</span><p class="chips">${w.topics.map(id => `<a href="#/topic/${id}">${esc(byId[id].title)}</a>`).join('')}</p></section>`; }).join('')}`);
+    <div class="weeks">${PLAN.map(w => { const qs = w.topics.flatMap(id => byId[id].questions); const s = strength(qs); return `<section class="panel${w.week === now ? ' here' : ''}"><h2>Week ${w.week}: ${esc(w.revise)}${w.week === now ? '<span class="tag now">Your week</span>' : ''}</h2><p>${w.learn ? `Learn ${esc(w.learn)}. ` : ''}${w.build ? `Build: ${esc(w.build)}.` : ''}</p>${fill(s)}<p class="hint">${pct(s.ready)} ready, ${s.done} of ${s.all} answered</p><p class="chips">${w.topics.map(id => `<a href="#/topic/${id}">${esc(byId[id].title)}</a>`).join('')}</p></section>`; }).join('')}</div>`);
 }
 
 // ----- Results -----
@@ -694,7 +754,7 @@ function resultsPage() {
   const days = Array.from({ length: 14 }, (_, i) => today(i - 13)).map(d => ({ d, n: state.days[d] ?? 0 }));
   const max = Math.max(1, ...days.map(d => d.n));
   page(`<h1>Results</h1>
-    <section><h2>Answers in the last 14 days</h2><div class="bars" role="img" aria-label="${esc(days.map(d => `${d.d}: ${d.n}`).join(', '))}">${days.map(({ d, n }) => `<div><span>${n || ''}</span><i style="height:${(n / max) * 90}px"></i><small>${Number(d.slice(8))}</small></div>`).join('')}</div></section>
+    <section><h2>Answers in the last 14 days</h2><div class="bars" role="img" aria-label="${esc(days.map(d => `${d.d}: ${d.n}`).join(', '))}">${days.map(({ d, n }) => `<div${d === today() ? ' class="now"' : ''}><span>${n || ''}</span><i style="height:${(n / max) * 90}px"></i><small>${Number(d.slice(8))}</small></div>`).join('')}</div></section>
     <section><h2>Mock interviews</h2>${state.mocks.length ? state.mocks.map(m => `<details><summary>${pct(m.score)} <small>${esc(ROLES[m.role]?.name ?? m.role)}, ${new Date(m.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></summary><ul class="rows">${m.items.map(x => `<li><a href="#/topic/${x.topic}">${rich(x.text)}</a><span>${pct(x.score)} in ${Math.floor(x.seconds / 60)}:${String(x.seconds % 60).padStart(2, '0')}</span></li>`).join('')}</ul></details>`).join('') : '<p>None yet. <a href="#/mock">Take your first one</a>.</p>'}</section>
     <section><h2>Points you keep missing</h2>${missed.length ? `<ul class="rows stacked">${missed.map(q => `<li><a href="#/topic/${q.topic}">${rich(q.text)}</a><ul class="notes">${state.q[q.id].missed.filter(i => q.points?.[i]).map(i => `<li>${rich(q.points[i].text)}</li>`).join('')}</ul></li>`).join('')}</ul>` : '<p>Points you leave unticked will be listed here.</p>'}</section>
     <section><h2>Back up your progress</h2><p>Progress is saved in <code>data/progress.json</code> in the project folder.</p><div class="actions"><button class="btn" id="export">Download a copy</button><label class="btn">Restore a copy<input type="file" id="import" accept=".json" hidden></label></div></section>`);

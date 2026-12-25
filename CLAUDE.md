@@ -28,6 +28,7 @@ A local web app for practising software engineering interviews. See `README.md` 
 | `public/app.js` | All pages and hash routes (`#/learn`, `#/practice/java`, `#/code/lru`) |
 | `public/parse.js` | Reads the question format; matches answers to key points |
 | `public/store.js` | Progress, saving, review schedule, readiness |
+| `public/styles.css` | All styles. Each colour is `light-dark(light, dark)`. The Colours menu keeps its choice in the browser (`localStorage`), not in the saved progress |
 | `public/runner.js` | Runs JavaScript, and SQL on SQLite, in Web Workers (5-second limit) |
 | `content/*.txt` | Topics and questions |
 | `content/challenges.js` | Coding tasks: `js` and `sql` have tests, `write` has a checklist |
