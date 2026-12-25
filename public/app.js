@@ -109,7 +109,7 @@ function todaySteps() {
       text: due ? 'You answered these before, and it is time to check that you still remember them.' : reviewed ? 'Done. Nothing else is due today.' : 'Nothing is due today. Questions appear here after you have answered them once.' },
     { done: fresh >= NEW_PER_DAY || !topic, title: topic && fresh < NEW_PER_DAY ? `Learn: ${topic.title}` : 'Learn', href: `#/topic/${topic?.id}`, button: 'Open topic',
       text: !topic ? 'You have answered every question.' : fresh >= NEW_PER_DAY ? `Done. You answered ${fresh} new questions today.`
-        : `${planned ? `From week ${week.week} of your plan` : `Week ${week.week} is finished, so this is from another topic`}, ${plural(left, 'new question')} left. Read the notes, then choose "Practise this topic" and answer at least ${NEW_PER_DAY}.` },
+        : `${planned ? `From week ${week.week} of your plan` : `Week ${week.week} is finished, so this is from another topic`}, ${plural(left, 'new question')} left. Read the notes, then choose "Practise this topic" and answer ${left === 1 ? 'it' : left < NEW_PER_DAY ? 'them' : `at least ${NEW_PER_DAY}`}.` },
     { done: coded || !task, title: task && !coded ? `Code: ${task.title}` : 'Code', href: `#/code/${task?.id}`, button: 'Open task',
       text: coded ? 'Done. You solved a task today.' : task ? `${langOf(task)}, ${LEVELS[task.level].toLowerCase()}. Try it before you look at the solution.` : 'You have solved every task.' },
   ] };

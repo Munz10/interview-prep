@@ -7,7 +7,15 @@ A local app for practising software engineering interviews. You answer questions
 - **Mock interviews** with a timer, for five roles
 - **Spaced repetition**, so weak answers come back sooner
 
-Everything runs on your computer. There are no accounts, no packages to install and no calls to the internet, except when you open a "Read more" link.
+Everything runs on your computer. There are no accounts, no packages to install and no calls to the internet, except when you open a "Read more" link or choose to set up Gemini scoring.
+
+![The Today page, with three steps to do and a progress panel](docs/today.jpg)
+
+![An answer about HashMap beside its key points, three of five ticked](docs/answer.jpg)
+
+![The Learn page in dark colours, with topic cards and progress bars](docs/learn-dark.jpg)
+
+The progress in these pictures is sample data.
 
 ## Start
 
@@ -26,11 +34,11 @@ It opens http://localhost:4321. Keep the window open while you use it, and press
 | Learn | Read short notes, search, and open model answers |
 | Practice | Write answers and get scored against key points. Choose a level, skip a question and come back to it, or continue an unfinished set after a restart |
 | Code | Solve JavaScript and SQL tasks with tests; write Go, Java and Python against a checklist |
-| Mock interview | Take a timed interview for one of five roles, scored at the end |
+| Mock interview | Take a timed interview for one of five roles, scored at the end. Leave and continue later |
 | Your work | Practise talking about your projects and job, and check the points that could catch you out |
 | Stories | Write your behavioural answers |
 | 8-week plan | See your readiness for each week of an example study plan |
-| Results | Review mock interviews, points you keep missing, and back up your progress |
+| Results | Review mock interviews, practise points you keep missing, and back up, restore or reset your progress |
 | How it works | Read how scoring, review dates and readiness work, and try the scoring |
 
 ## How scoring works
