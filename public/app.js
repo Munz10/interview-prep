@@ -757,14 +757,27 @@ function resultsPage() {
     <section><h2>Answers in the last 14 days</h2><div class="bars" role="img" aria-label="${esc(days.map(d => `${d.d}: ${d.n}`).join(', '))}">${days.map(({ d, n }) => `<div${d === today() ? ' class="now"' : ''}><span>${n || ''}</span><i style="height:${(n / max) * 90}px"></i><small>${Number(d.slice(8))}</small></div>`).join('')}</div></section>
     <section><h2>Mock interviews</h2>${state.mocks.length ? state.mocks.map(m => `<details><summary>${pct(m.score)} <small>${esc(ROLES[m.role]?.name ?? m.role)}, ${new Date(m.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></summary><ul class="rows">${m.items.map(x => `<li><a href="#/topic/${x.topic}">${rich(x.text)}</a><span>${pct(x.score)} in ${Math.floor(x.seconds / 60)}:${String(x.seconds % 60).padStart(2, '0')}</span></li>`).join('')}</ul></details>`).join('') : '<p>None yet. <a href="#/mock">Take your first one</a>.</p>'}</section>
     <section><h2>Points you keep missing</h2>${missed.length ? `<ul class="rows stacked">${missed.map(q => `<li><a href="#/topic/${q.topic}">${rich(q.text)}</a><ul class="notes">${state.q[q.id].missed.filter(i => q.points?.[i]).map(i => `<li>${rich(q.points[i].text)}</li>`).join('')}</ul></li>`).join('')}</ul>` : '<p>Points you leave unticked will be listed here.</p>'}</section>
-    <section><h2>Back up your progress</h2><p>Progress is saved in <code>data/progress.json</code> in the project folder.</p><div class="actions"><button class="btn" id="export">Download a copy</button><label class="btn">Restore a copy<input type="file" id="import" accept=".json" hidden></label></div></section>`);
-  $('#export').onclick = () => {
+    <section><h2>Back up your progress</h2><p>Progress is saved in <code>data/progress.json</code> in the project folder.</p><div class="actions"><button class="btn" id="export">Download a copy</button><label class="btn">Restore a copy<input type="file" id="import" accept=".json" hidden></label></div></section>
+    <section><h2>Start again</h2><p>A copy of your progress is downloaded first, so you can restore it above if you change your mind.</p>
+      <ul class="rows"><li><div><b>Reset scores</b><br><small>Clears question scores, review dates, skipped questions, mock interviews and daily counts. Keeps your stories, code and ticked CV points.</small></div><button class="btn" data-reset="scores">Reset scores</button></li>
+      <li><div><b>Reset everything</b><br><small>Clears all of that, and your stories, code, ticked CV points and settings too.</small></div><button class="btn danger" data-reset="all">Reset everything</button></li></ul></section>`);
+  const download = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' }));
     a.download = `interview-prep-${today()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  $('#export').onclick = download;
+  main.querySelectorAll('[data-reset]').forEach(b => (b.onclick = () => {
+    const all = b.dataset.reset === 'all';
+    if (!confirm(all ? 'Reset everything? Your scores, stories, code and settings will be cleared. A copy is downloaded first.' : 'Reset your scores? Every question will be new again. A copy is downloaded first.')) return;
+    download();
+    const { code, stories, fixed, settings } = state;
+    replaceState(all ? {} : { code, stories, fixed, settings });
+    route();
+    toast(all ? 'Everything is reset. Your old progress is in the downloaded copy.' : 'Scores are reset. Your old progress is in the downloaded copy.');
+  }));
   $('#import').onchange = async e => {
     try {
       const file = JSON.parse(await e.target.files[0].text());

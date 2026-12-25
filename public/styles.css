@@ -59,6 +59,8 @@ section { margin: 2.5rem 0; }
 .btn.primary { background: var(--marigold); border-color: var(--marigold); color: #1c2340; }
 .btn.primary:hover { background: #ffc85c; border-color: #ffc85c; }
 .btn.quiet { border-color: transparent; font-weight: 400; text-decoration: underline; padding-inline: .3rem; }
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+.rows .btn { flex: none; }
 .btn:disabled { opacity: .5; cursor: default; }
 
 /* Small parts used on many pages */
@@ -198,5 +200,6 @@ fieldset { border: 0; padding: 0; margin: 0 0 1.8rem; min-width: 0; } legend { f
   main { padding-top: 1.6rem; } h1 { font-size: 1.9rem; } h1.question { font-size: 1.45rem; } #answer { min-height: 10rem; }
   .steps li { padding: 1.1rem 1rem; gap: .3rem .8rem; } .steps li > .btn { grid-column: 2; justify-self: start; margin-top: .6rem; }
   .blocks { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+  .rows > li:has(> .btn) { display: block; } .rows > li > .btn { margin-top: .6rem; }
   .panel { padding: 1.1rem; } .track { margin-bottom: 1.4rem; }
 }
